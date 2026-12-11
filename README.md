@@ -1,52 +1,62 @@
 # KiiChat
 
-[![ci](https://github.com/luzov/KiiChat/actions/workflows/ci.yml/badge.svg)](https://github.com/luzov/KiiChat/actions/workflows/ci.yml)
+<img src="docs/icon.png" width="96" align="right" alt="KiiChat 图标" />
 
-一个轻量的、Cherry Studio 风格的桌面大模型聊天客户端，使用 [GPUI](https://gpui.rs)（Zed 的 GPU 加速 UI 框架）编写：添加任意 OpenAI 兼容的接口，一键拉取模型列表，然后直接开聊。
+一个安静、单栏阅读的桌面大模型聊天客户端，使用 **Go** 与 **[MyGo](https://mygo.run)** 的原生 UI 编写。默认连接本机的 **Magpie** 网关，也可以添加任意 OpenAI 兼容接口。
 
-![浅色模式](docs/screenshot-light.png)
+![纸面主题](docs/screenshot-light.png)
 
 <details>
-<summary>深色模式</summary>
+<summary>墨色主题（暮色）</summary>
 
-![深色模式](docs/screenshot-dark.png)
+![暮色主题](docs/screenshot-dark.png)
 
 </details>
 
 <details>
-<summary>设置 · 模型</summary>
+<summary>主题设置</summary>
 
-![设置页](docs/screenshot-models.png)
+![主题设置](docs/screenshot-themes.png)
 
 </details>
+
+## 设计
+
+- **单栏阅读流。** 没有常驻侧栏：顶部是一排会话胶囊，中间一列不超过 720px 的阅读区，底部是悬浮输入坞；设置以整页浮层出现。
+- **纸面与墨色。** 六套内置主题（纸面、晨雾、草甸、暮色、潮汐、杏色），每套都有浅色/深色外观。浅色主题是暖纸与墨，深色主题是墨底与浅墨；选择会记住。[Kero](https://github.com/egoist/kero) 的 paper 系列是灵感来源。
+- **安静的操作。** 复制/分支/重试等动作只在悬停或键盘聚焦时出现；思考过程默认是一条可展开的窄条，完成后自动收起。
+- **键盘优先。** `⌘K` / `Ctrl+K` 打开命令面板；`⌘N` / `Ctrl+N` 新建对话；Enter 发送，Shift+Enter 换行。
 
 ## 功能
 
-- **模型供应商**：填写 Base URL 与 API Key，选择接口格式（OpenAI Chat Completions / OpenAI Responses / Anthropic Messages）。点「获取模型」后从右侧打开模型目录：每个模型用 +/− 加入或移除，关闭面板自动保存；若接口返回了上下文窗口 / 输出上限，会一并显示并随模型保存。供应商级「默认输出上限」仅在模型未单独设置时生效（默认 8192）。API Key 在配置文件中以本机密钥混淆存储。
-- **模型与推理等级**：输入框右下角的模型胶囊打开两级悬浮菜单：「模型」列出所有供应商的模型，可搜索；「推理等级」可选默认 / 低 / 中 / 高。选择后会同时切换当前会话的供应商、模型或推理等级，每个会话单独记忆。
-- **对话参数**：设置页「对话」里可以写全局系统提示词、设定采样温度（0–2，留空则用接口默认值）。三种接口格式会分别用正确的方式携带它们（Chat Completions 的 `system` 消息、Responses 的 `instructions`、Messages 的顶层 `system`）。
-- **会话管理**：左侧竖向会话列表，新建 / 切换 / 重命名 / 删除，标题自动取自第一条消息；会话较多时可按标题搜索，删除会话和供应商都需要二次确认。
-- **流式对话**：SSE 逐字输出，Markdown 渲染（含代码块高亮）；支持 DeepSeek/GLM `reasoning_content` 与 Anthropic `thinking`，思考过程可折叠查看。消息下方的方形图标按钮提供「复制 / 分支 / 重试」，用户消息另外可以「编辑」并重发。回复失败时重试按钮会展开成红色的「重试」，失败原因直接显示在气泡里；生成中可以随时停止，已生成的部分会保留并标注「已停止生成」。
-- **折叠侧边栏**：一键收起会话列表，专注当前对话，状态会记住。
-- **分支会话**：以任意一条消息为起点分叉出一个新会话，原会话保持不变。
-- **代理设置**：跟随系统（读系统与环境变量）、不使用代理、自定义代理（例如 `http://127.0.0.1:7890`）三选一。
-- **深浅色主题**：一键切换并持久化，冷蓝工具配色（见 `DESIGN.md`）。
-- **自绘标题栏**：无系统边框，窗口控件与主题配色一致；窗口标题只在标题栏出现，侧边栏不再重复。
-- **设置入口**：设置按钮固定在左侧对话列表底部，点击进入设置；进入后同一位置变为「返回对话」，标题栏原来的设置位置也变成返回键。侧边栏收起时，标题栏会显示设置按钮作为兜底。
-- **纯本地**：全部状态存于一个 JSON 文件，没有服务端、没有账号、没有遥测。
-- **单文件二进制**，启动即用。
+- **默认 Magpie。** 首次启动预置本机 Magpie 网关（`http://127.0.0.1:3425/v1`，API Key `magpie`，默认模型 `group/deepseek-flash`）。Magpie 需要在本机运行；也可以随时换成其他供应商。
+- **供应商与模型。** 支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 三种接口格式；点「获取模型」拉取模型目录，用 +/− 挑选要保留的模型，并保存上下文窗口与输出上限。
+- **模型与推理等级。** 输入框左下角的模型胶囊打开模型列表与推理等级；选择会绑定到当前会话，每个会话单独记忆。
+- **流式对话。** SSE 逐字输出，Markdown 渲染、代码高亮；支持 DeepSeek/GLM 的 `reasoning_content`、Responses 的 reasoning summary 与 Anthropic 的 thinking，思考过程可折叠。
+- **消息操作。** 复制、以某条消息为起点新建会话（分支）、重新生成；用户消息可以编辑并重发。失败原因显示在消息下方，重试按钮变红；生成中可以随时停止，已生成的部分会保留并标注「已停止生成」。
+- **会话管理。** 顶部胶囊切换会话；右键或悬停可重命名、删除，删除需要二次确认。标题自动取第一条消息。
+- **对话参数。** 设置里可写全局系统提示词、设置采样温度（0–2，留空用接口默认值）；三种接口格式会分别用正确的方式携带它们。
+- **代理设置。** 跟随系统、不使用代理、自定义代理三选一。Windows 下「跟随系统」会读取 Internet Settings，其他平台读取代理环境变量。
+- **本地状态。** 全部状态存于一个 JSON 文件，没有服务端、账号或遥测；API Key 以本机密钥混淆存储（不是系统钥匙串级加密）。
+- **单个二进制。** 纯 Go、无 cgo；MyGo 原生 UI 不依赖 webview。
 
 ## 快速开始
 
-需要 Rust 1.85 以上（edition 2024）。
+需要 **Go 1.27.3+**。默认供应商是 Magpie，所以先在本机启动 Magpie（默认监听 `127.0.0.1:3425`）。
 
 ```sh
 git clone https://github.com/luzov/KiiChat.git
 cd KiiChat
-cargo run --release
+go run .
 ```
 
-配置文件位置（删掉即可重置全部状态）：
+开发时热重启：
+
+```sh
+go tool mygo dev
+```
+
+配置文件（删除即可重置全部状态）：
 
 | 系统 | 路径 |
 | --- | --- |
@@ -54,117 +64,109 @@ cargo run --release
 | Linux | `~/.config/KiiChat/config.json` |
 | macOS | `~/Library/Application Support/KiiChat/config.json` |
 
+从旧版 KiiChat 升级时，配置会被读取：已有供应商保留，Magpie 作为默认供应商补齐一次；已经绑定了其他供应商的旧会话保持原绑定。
+
 ## 使用
 
-1. 点左侧对话列表底部的 **设置**，在 **模型** 分项里点「添加供应商」，填名称、Base URL、API Key。
-   Base URL 填接口根地址即可，例如 `https://api.openai.com/v1`；只填 `https://api.deepseek.com` 会自动补上 `/v1`。
-2. 点「获取模型」拉取该接口的模型列表，再点「保存」。
-3. 回到对话，点输入框右下角的模型胶囊，在悬浮菜单里先选「模型」或「推理等级」；输入内容后回车发送。生成过程中右侧按钮会变成停止，随时可以中断，已生成的部分会保留。
-4. 想固定回答风格时，到 **设置 → 对话** 写系统提示词、调整采样温度，点「保存对话设置」后对后续请求生效。
-5. 网络需要代理时，到 **网络** 分项选择「自定义代理」并填地址（如 `http://127.0.0.1:7890`），点「应用」。
-
-## 平台支持
-
-Windows 是开发和验证平台（Windows 11 / 200% 缩放）。macOS 与 Linux 由 CI 构建，未逐项手工验证——`gpui-pre-platform` 支持这两个平台，但界面细节（尤其是自绘标题栏）可能需要各自微调。
+1. 启动 Magpie，再启动 KiiChat。输入框左下角应显示 `group/deepseek-flash`。
+2. 直接输入并按 Enter。需要更换模型时点左下角的模型名：先选「模型」，再选「推理等级」。
+3. 顶部胶囊切换或新建会话；`＋ 新对话` 也可以。`⌘K` / `Ctrl+K` 搜索会话、新建对话、打开设置或切换明暗。
+4. 右上角齿轮打开设置：
+   - **外观**：六套主题 × 浅色/深色。
+   - **对话**：全局系统提示词与采样温度。
+   - **网络**：代理方式。
+   - **模型**：供应商列表、接口格式、Base URL、API Key、默认输出上限、获取模型。
+5. 在「模型」里点「获取模型」，Magpie 会返回当前所有模型；用 +/− 挑选，完成后写入供应商。
 
 ## 兼容性
-
-支持三种接口格式：
 
 | 格式 | 对话接口 | 模型列表 | 鉴权 |
 | --- | --- | --- | --- |
 | OpenAI Chat Completions | `POST /chat/completions` | `GET /models` | `Authorization: Bearer` |
 | OpenAI Responses | `POST /responses` | `GET /models` | `Authorization: Bearer` |
-| Anthropic Messages（Claude） | `POST /messages` | `GET /models` | `x-api-key` + `anthropic-version` |
+| Anthropic Messages | `POST /messages` | `GET /models` | `x-api-key` + `anthropic-version` |
 
-任何实现其中一种的接口都可以直接使用，例如：
+- Magpie 默认使用 Chat Completions 形状，一个地址聚合多个供应商与模型。
+- 输出上限：Chat Completions 用 `max_tokens`（`o1` / `o3` / `o4` / `gpt-5` 改用 `max_completion_tokens`），Responses 用 `max_output_tokens`，Anthropic 用 `max_tokens`。
+- 推理等级：Chat Completions 发 `reasoning_effort`，Responses 发 `reasoning.effort`，Anthropic 换算成 `thinking.budget_tokens`（低/中/高 = 1024/4096/8192）。不支持的接口可能忽略或拒绝该字段。
 
-- OpenAI、DeepSeek、Moonshot / Kimi、智谱 GLM、SiliconFlow、OpenRouter
-- 本地部署：Ollama（`http://localhost:11434/v1`）、vLLM、LM Studio、one-api / new-api 网关
+## 主题
 
-三种格式的输出上限字段不同：Chat Completions 用 `max_tokens`，Responses 用 `max_output_tokens`；对 OpenAI `o1` / `o3` / `o4` / `gpt-5` 这类推理模型，Chat Completions 会自动改用 `max_completion_tokens`。Anthropic 的温度上限是 1，界面允许 0–2，因此发给 Claude 时会自动压到 1。
+六套主题都来自同一套纸面/墨色 token，每套有浅色与深色：
 
-推理等级按格式映射：Chat Completions 发 `reasoning_effort`，Responses 发 `reasoning.effort`，Anthropic 换算成 `thinking.budget_tokens`（低 / 中 / 高 = 1024 / 4096 / 8192，并自动把 `max_tokens` 提高到预算之上）。不支持的兼容接口可能忽略该参数或返回 400。
+| 主题 | 气质 |
+| --- | --- |
+| 纸面 | 暖米白与深墨蓝，最接近纸张 |
+| 晨雾 | 冷蓝灰，像清晨的窗 |
+| 草甸 | 柔和绿灰，安静 |
+| 暮色 | 藕紫与墨，偏夜间阅读 |
+| 潮汐 | 青灰与海玻璃 |
+| 杏色 | 暖橙与深褐 |
+
+所有颜色走 `s.Palette` token，切换主题时只换 `ui.Theme`，不重建界面。
 
 ## 数据与隐私
 
-所有状态都在一个 JSON 文件里，路径：
+所有状态都在一个 JSON 文件里：供应商、会话与消息（含思考过程）、主题与明暗、代理、界面偏好。
 
-| 系统 | 路径 |
-| --- | --- |
-| Windows | `%APPDATA%\KiiChat\config.json`（即 `C:\Users\<你>\AppData\Roaming\KiiChat\config.json`） |
-| Linux | `~/.config/KiiChat/config.json` |
-| macOS | `~/Library/Application Support/KiiChat/config.json` |
-
-里面有：供应商（**API Key 经本机密钥混淆，但不等于系统级加密**）、会话与消息（含思考过程）、主题、代理设置、侧边栏折叠状态。删掉这个文件即可完全重置；**它不会被提交到仓库**，也请不要把它分享出去。同目录下的 `install.key` 是混淆用的本机密钥，请一并保密。
-
-除了你主动发起的接口请求（`{base_url}/models`、`{base_url}/chat/completions`），程序不访问任何其他网络地址，没有遥测、没有账号。
+- API Key 以 `enc:v1:` 前缀存储，使用同目录 `install.key` 做 XOR + base64 混淆。它不是系统钥匙串/DPAPI 级加密；不要把 `config.json` 和 `install.key` 一起发给别人。
+- 除了你主动发起的接口请求（`{base_url}/models`、`{base_url}/chat/completions` 等），程序不访问其他网络地址，没有遥测。
+- 删除 `config.json` 即可重置；`config.json.invalid` 是无法解析时自动备份的旧文件。
 
 ## 构建与分发
 
-本地构建（首次约 6 分钟，之后增量约 1~2 分钟）：
-
 ```sh
-cargo build --release     # 产物：target/release/kiichat.exe（约 25 MB）
+go build                        # 当前平台的二进制
+go test ./...                   # 单元测试与无窗口 UI 测试
+go vet ./...
+go tool mygo build              # MyGo 打包：build/<os>-<arch>/
 ```
 
-想省掉本地编译，可以推一个 tag，让 GitHub Actions 直接出包：
+`go tool mygo build` 会生成对应平台的 app bundle / 安装包 / 可执行文件，并使用 `resources/icon.png`。应用图标是纸面底的墨色聊天气泡，1024×1024。
 
-```sh
-git tag v0.1.0 && git push origin v0.1.0
-```
-
-`release.yml` 会在 Windows / macOS / Linux 三个平台上构建并把可执行文件挂到 Release 页面；`ci.yml` 在每次推送时跑 `cargo build` + `clippy -D warnings`。
-
-发布形式：**当前是绿色单文件（portable）**，双击即用，不需要安装包——它只依赖系统自带的图形栈（Windows 10 1809+ / 带 GPU 的 macOS / Linux 桌面），不写注册表、不装服务。如果你要分发给非技术用户，再考虑下面的打包方式：
-
-| 方式 | 适用 | 需要 |
-| --- | --- | --- |
-| 便携 exe（现在） | 自己用、给同行 | 无 |
-| MSI | Windows 安装/卸载、开始菜单项 | WiX（`cargo-wix`），可选代码签名 |
-| NSIS `setup.exe` | 更小、可自定义安装向导 | NSIS 脚本 |
-| `.app` + `dmg` | macOS 分发 | `cargo-bundle`，需 Apple 签名/公证 |
-| AppImage / `.deb` | Linux 分发 | `linuxdeploy` / `cargo-deb` |
-
-注意：未签名的 exe 在别的机器上首次运行会被 SmartScreen 拦一下（“更多信息 → 仍要运行”）；要消除需要购买代码签名证书。
+当前仓库的 `release.yml` 只构建三个平台的**便携单文件**并挂到 Release；需要安装包、签名或公证时，用 `go tool mygo build` 在各平台自行打包。
 
 ## 已知限制
 
-这是刻意做小的客户端，以下都不支持：
-
 - 只有对话：没有工具调用、图片、文件附件、语音。
-- 思考过程默认折叠，只保证最终回答始终可见。
-- 系统提示词与采样温度是全局设置，不能按单个会话覆盖。
-- 分支只是复制已有消息到新会话，不共享后续对话。
-- 单窗口；会话历史整体存在一个 JSON 文件里，不会分页或归档。
-- API Key 为本机混淆，不是系统钥匙串/DPAPI 级加密。
+- 单窗口；所有会话在一个 JSON 文件里，不分页。
+- 系统提示词与采样温度是全局设置，不能按会话覆盖。
+- 分支会复制消息，不共享后续对话。
+- 推理等级是尽力而为：不同网关支持的等级不同，Magpie 的模型当前支持 low/high/max，界面统一显示低/中/高，由网关决定如何映射。
+- API Key 是本机混淆，不是系统级加密。
+- Windows 是主要验证平台；macOS / Linux 编译通过，但 UI 细节未逐项手工验证。
 
 ## 开发
 
-项目约定、架构说明与验证方法见 [AGENTS.md](AGENTS.md)。常用命令：
+架构、约定与验证方法见 [AGENTS.md](AGENTS.md)，视觉规范见 [DESIGN.md](DESIGN.md)。
 
 ```sh
-cargo build                  # 编译（debug）
-cargo run                    # 启动窗口
-cargo clippy --all-targets   # 静态检查
+go test ./...                   # store / api / 无窗口 app 测试
+go vet ./...
+go build
+go tool mygo dev
 ```
 
-`scripts/` 下是开发期工具，用于在没有键盘、看不到画面的情况下验证界面：
+`scripts/` 下是在没有键盘、看不到画面时验证界面的 Windows 辅助脚本：
 
-- `scripts/mock_openai.py`：假的 OpenAI 兼容服务（`127.0.0.1:18080`），用于端到端验证流式对话与模型拉取。
-- `scripts/uia.ps1` / `scripts/buttons.ps1`：打印窗口的无障碍树 / 按钮清单（名称、位置），确认界面真的渲染出来了。
-- `scripts/invoke.ps1`、`scripts/click.ps1`：通过 UI Automation 调用按钮，或做 DPI 感知的合成点击。
-- `scripts/capture.ps1`：按窗口实际像素截图（配 `PIL` 可做颜色验证）。
+- `buttons.ps1 -Process kiichat-dev -All`：导出无障碍树（名称、b64、位置）。
+- `invoke.ps1 -Process kiichat-dev -NameB64 <b64>`：通过 UI Automation 调用按钮。
+- `setvalue.ps1 -Process kiichat-dev -Name 消息 -Value "..."`：向输入框写入文本。
+- `click.ps1` / `clickcap.ps1`：DPI 感知的合成点击。
+- `capture.ps1`：按窗口像素截图。
+
+端到端验证直接使用本机 Magpie，不再提供 mock 服务。
 
 ## 技术栈
 
 | 部分 | 选型 |
 | --- | --- |
-| UI 框架 | GPUI（Zed 发布快照 `gpui-pre`）+ `gpui-pre-platform` |
-| 控件与主题 | `gpui-component`（`Root`、`TitleBar`、Button、Input、主题令牌、`TextView`） |
-| 对话界面 | 自有输入框（`TextareaState`）+ `gpui-ai` 的 `StreamingText`（流式 Markdown）与 `Orbs`；气泡、消息动作、会话列表由本项目自己实现 |
-| 网络 | `reqwest` + 独立线程上的 tokio 运行时，SSE 分片经 `async-channel` 回传 UI |
-| 存储 | `serde` + `serde_json`，原子写入单个配置文件 |
+| 语言 | Go 1.27 |
+| UI | MyGo `v1.0.0-beta.11` 原生 UI（GPU 绘制，无 webview） |
+| Markdown | `github.com/egoist/mygo/ui/markdown`，为流式回复设计 |
+| 网络 | 标准库 `net/http`，SSE 解析三种接口形状 |
+| 存储 | `encoding/json`，原子写入单个配置文件 |
+| 图标 | Lucide（ISC），嵌入二进制 |
 
 ## 许可
 

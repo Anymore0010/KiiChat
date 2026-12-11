@@ -2,138 +2,216 @@
 
 ## 1. Objective
 
-KiiChat should feel like a local instrument you keep open all day — quiet chrome, dense when you need density, never marketing itself at you. After any well-executed screen, the user should think “this knows what I’m doing,” not “this looks like every other chat window.” Quality bar: portfolio-level product UI for a single-binary desktop tool; every decorative choice must earn its space or go.
+KiiChat is a local reading instrument for talking with models: one quiet column, a paper surface, and controls that step back until you need them. It should feel like a well-made notebook on the desk, not a product page, not a dashboard, not another Cherry Studio clone.
 
-## 2. Product Context
+Quality bar: someone opens it, types, reads an answer, and never notices the chrome. Every decorative element must earn its place; anything that competes with the answer is removed.
 
-- **What the product does:** A local, single-binary desktop chat client that talks to any OpenAI-compatible endpoint: manage providers, pick models, stream Markdown answers.
-- **Who it’s for:** A Chinese-speaking developer or power user who already has API keys (DeepSeek, Moonshot, OpenRouter, Ollama, one-api). Mid-20s to 40s. Lives in terminals and editors. Wants to open the app and type, not onboard.
-- **Adjacent brands (feel like these):** Linear (restrained product chrome), Claude Desktop (transcript as reading surface), Raycast / Warp (keyboard-forward tool density).
-- **Distant brand (do not feel like this):** DeepSeek’s consumer web chat — it is a website talking to browsers with promotional spacing; KiiChat is a tool sitting beside an editor.
-- **Cultural register:** Technical, calm, local-first. Serious without being corporate. Not playful, not aspirational SaaS.
+## 2. Product context
 
-## 3. Visual Foundations
+- **What it does:** desktop chat against Magpie by default, or any OpenAI-compatible endpoint. Providers, models, reasoning effort, streamed Markdown, branches, retries.
+- **Who it is for:** a Chinese-speaking developer or power user who already has a local gateway or API key. Lives in a terminal or editor. Wants to open, type, read.
+- **Register:** technical, calm, local-first. Not playful, not corporate, not “AI companion”.
+- **Reference points:** Kero's paper washes for color and calm; a printed page for the transcript; Spotlight/Raycast for the command palette. The old KiiChat sidebar is explicitly gone.
 
-### 3a. Color
+## 3. The shape
 
-KiiChat keeps a cool-blue family (chat tools are blue for a reason) but stops cloning DeepSeek’s website. The accent is ink-blue, not brand-splash blue. Pale blue washes exist only as *surfaces for conversation*, never as decoration.
+```
+┌────────────────────────────────────────────────────────┐
+│  ◼ KiiChat                          +  ⌕  ☾  ⚙   − □ × │  title bar, 40
+├────────────────────────────────────────────────────────┤
+│        ( 会话胶囊 ) ( 会话胶囊 ) ( + 新对话 )          │  session deck
+│                                                        │
+│              [ 从一句话开始 ]                          │  reading column
+│                                                        │
+│        ┌──────────────────────────────┐                │
+│        │ 写点什么…                    │                │  composer dock
+│        │ model · effort      hint  ↑  │                │
+│        └──────────────────────────────┘                │
+└────────────────────────────────────────────────────────┘
+```
 
-**Light**
+- **Single column.** No persistent sidebar. The reading column is at most 720 DIP and centered; the rest is margin.
+- **Session deck.** Recent conversations as horizontal capsules above the reading column. The active one has a small ink dot and a stronger border; new conversation is a dashed capsule at the end. Horizontal overflow scrolls, scrollbar hidden.
+- **Command palette.** `⌘K` / `Ctrl+K` or the search icon opens a centered 560 DIP palette: a search field, filtered conversations, then actions (新对话 / 打开设置 / 切换明暗).
+- **Composer dock.** A floating 720 DIP card at the foot of the column. The model pill sits at the bottom-left, the hint and send/stop circle at the bottom-right.
+- **Settings sheet.** A 920×660 dialog over a dimmed backdrop: title row, 184 DIP index on the left, scrolling content on the right. No settings page in the main column.
+- **Model popover.** Anchored above the model pill: root sheet (模型 / 推理等级), then a model list with search, or four effort rows. It floats; it never reflows the transcript.
 
-| Token | Hex | Role |
+## 4. Visual foundations
+
+### 4a. Color
+
+Every theme is a wash of paper with ink on it. Accent fires on primary actions, selected capsules, the wordmark dot, focus rings, and the send button only. Surfaces are told apart by hairline borders and one step of lightness, not by shadow.
+
+Six built-in themes; each has a light and dark appearance:
+
+| Theme | Light wash | Accent (light / dark) |
 | --- | --- | --- |
-| `--n-0` | `#FFFFFF` | Main canvas, assistant bubbles |
-| `--n-50` | `#F7F8FA` | Title bar, sidebar, muted panels |
-| `--n-100` | `#EEF0F4` | Hover surfaces, secondary fills |
-| `--n-200` | `#E2E5EC` | Borders, separators |
-| `--n-300` | `#C9CEDA` | Disabled ink, empty icons |
-| `--n-500` | `#6B7280` | Muted body, hints |
-| `--n-700` | `#3A3F4B` | Secondary ink |
-| `--n-900` | `#1B1D22` | Primary ink |
-| `--accent` | `#3B5BDB` | Primary actions, selection, caret |
-| `--accent-soft` | `#E8EDFB` | Selected rows, user bubble wash |
-| `--accent-softer` | `#F2F5FD` | Composer focus wash, code bg |
-| `--danger` | `#D64545` | Failed reply border, delete confirm |
-| `--success` | `#2F9E6B` | Optional: copy-success toast only |
+| 纸面 paper | warm cream `#F6F1E8` | deep ink blue `#2F4A5A` / `#9FB6C0` |
+| 晨雾 mist | cool blue-grey `#EDF1F6` | slate `#3B5B7A` / `#9DB7CE` |
+| 草甸 meadow | green-tinted `#EEF3EC` | moss `#3F6047` / `#A5C2A4` |
+| 暮色 dusk | mauve `#F4EEF3` | plum `#6A4661` / `#C0A0B7` |
+| 潮汐 tide | sea-glass `#ECF4F3` | teal `#2E5F63` / `#9CC7C9` |
+| 杏色 apricot | warm apricot `#F7EEE5` | umber `#7A4A32` / `#D0A78D` |
 
-**Dark**
+Text and muted ink are shared per appearance (light `#26231E` / `#7C7569`; dark `#ECE5D8` / `#A79D8E`). Danger is a deeper red, not the accent. Every color in the UI comes from a `s.Palette` token; the extra surfaces map like this:
 
-| Token | Hex | Role |
-| --- | --- | --- |
-| `--n-0` | `#17181C` | Main canvas |
-| `--n-50` | `#121316` | Sidebar / title bar |
-| `--n-100` | `#1E2026` | Input, popover, elevated |
-| `--n-200` | `#2A2D36` | Borders |
-| `--n-500` | `#9AA1AE` | Muted ink |
-| `--n-900` | `#E7E9EE` | Primary ink |
-| `--accent` | `#6B85FF` | Primary (lifted for dark contrast) |
-| `--accent-soft` | `#2B3350` | Selected rows, user bubble |
-| `--danger` | `#F07178` | Failure |
+| UI surface | Token |
+| --- | --- |
+| page | `Background` |
+| user note | `Selection` |
+| card, composer | `Surface` |
+| hover / selected capsule | `SurfaceHover` |
+| thinking body, code | `SurfacePressed` |
+| hairline | `Border` |
+| stronger outline | `BorderStrong` |
+| accent rule / buttons | `Accent` |
+| failed reply | `Danger` |
 
-**Usage rules**
+### 4b. Typography
 
-- Accent fires on: primary button (send / 保存), selected session row, caret, focus ring, current model chip. Never as a large background.
-- User messages: `--accent-soft` fill, max-width 82%, right-aligned. Assistant: transparent on canvas — the transcript *is* the page.
-- Sidebar sits one step darker (light: `--n-50`) so the main canvas reads as paper.
-- One filled primary button per screen. Everything else is ghost / text / secondary.
+System UI stack; no bundled fonts. One family for UI and body.
 
-### 3b. Typography
+- Sizes: 10 (meta), 11 (hints), 12 (small controls/labels), 13 (controls), 14 (UI), 15 (body Markdown), 19–24 (settings/empty-state headings).
+- Weights: 400 body, 500 medium for names, 600 only for headings and the wordmark. No 700.
+- Markdown body: 15px, line-height 1.65, paragraph spacing 1.0. Code: system mono, 4-column tabs.
+- Chinese and Latin share the same stack; no pairing tricks.
 
-GPUI / gpui-component uses the system UI stack via font-kit. Do not bundle a web font.
+### 4c. Spacing and density
 
-- **Display / UI face:** system UI (`Segoe UI Variable` on Windows, `PingFang SC` / `SF Pro Text` on macOS, `Inter` / `Noto Sans CJK` on Linux).
-- **Body face:** same as UI face — one family, no pairing. Chat tools that pair serifs look like magazines, not instruments.
-- **Code face:** system mono (`Cascadia Code` / `SF Mono` / `JetBrains Mono` if present).
-- **Type scale:** `11 / 12 / 13 / 14 / 16 / 18 / 22` — minor third from 12. No 24+ display sizes inside the app chrome; the transcript is not a landing page.
-- **Weight discipline:** 400 body, 500 labels and buttons, 600 only for the window title and empty-state headline. No 700 anywhere.
+- Unit 4. Scale 2, 4, 6, 8, 10, 12, 16, 24, 32.
+- Title bar 40; session deck capsules 28; composer card radius 14; settings sheet radius 14.
+- Reading column 720; window margin 24; transcript row padding 8/24; gap between turns 6–8 plus Markdown block spacing.
+- Message actions: 24 high, 11px text, visible on hover/focus.
+- Settings: index 184, content max 640, section gap 18, field gap 10.
 
-### 3c. Spacing & rhythm
+### 4d. Shape
 
-- **Base unit:** 4 px.
-- **Scale:** `2, 4, 8, 12, 16, 24, 32, 48`.
-- **Chrome density:** title bar 34 px; sidebar 232 px (collapsed 0); session row height 28–32 px; ghost icon button 24×24; primary button 28–32 px tall.
-- **Transcript rhythm:** bubble padding `8×12`; gap between message groups `16`; actions row gap `2` under content with `12` clearance above.
-- **“Generous” here means:** empty space around the transcript column (max-width ~720–760 px centered when window is wide), not oversized cards. Settings forms: 16 px between fields, 24 px between groups.
+- Radius: 6–8 controls and rows; 10 cards; 12 popovers/dialogs; 14 composer/settings sheet; 999 capsules.
+- Borders: 1px hairlines; 2px only for the selected theme card and the user note's accent rule.
+- Shadow: one soft 1px/6px shadow under the composer; no other drop shadows.
 
-### 3d. Component seeds
+### 4e. Motion
 
-- **Button:** three variants only — `primary` (filled accent, one per screen), `ghost` (icon + optional short label), `danger-text` (failed retry, delete confirm). Never six equal-weight CTAs.
-- **Card / container:** almost none. Settings groups are sections separated by hairline dividers and a 12–14 px section title, not shadowed cards. Popovers (model picker) get a 1 px border + popover surface and a 12 px radius, no drop-shadow theater.
-- **Iconography:** Lucide via `gpui-kit-assets` (stroke 1.5–2, 14–16 px). Two local SVGs (branch, pencil) must match that weight. Icon-only controls always carry tooltip + accessibility label.
-- **Radius:** 6 (controls), 8 (bubbles, panels), 16 for the composer card and its floating picker, which follow the DSH-style input rather than the tool-chrome grid.
-- **Composer:** a borderless multiline field inside a 16 px-radius framed card (DSH-style). The input comes first; a bottom row holds a muted hint on the left and the model pill + round send/stop button on the right. The model pill is *inside* that row and opens a two-row popover (模型 / 推理等级), each row opening its own sheet; the popover floats above the card, never a layout sibling.
+- Theme and appearance changes are instant; no cross-fade theater.
+- Dialog/popover use MyGo's default enter/exit; keep durations short.
+- Streaming text is content, not decoration; Markdown fades words at its own pace.
+- Reduced motion: MyGo collapses animations; no custom animation depends on it.
 
-## 4. Accessibility
+## 5. Components
 
-- **Text contrast:** body ≥ 4.5:1, muted ≥ 4.5:1 on its surface, large/UI ≥ 3:1. Dark muted `#9AA1AE` on `#17181C` is the floor.
-- **Motion:** streaming text is content, not decoration — allowed. Theme toggle, sidebar collapse, picker open: 120–180 ms ease-out, no bounce. Reduced-motion: collapse to instant.
-- **Focus indicators:** 2 px accent ring (offset 1) on keyboard focus for every interactive control; mouse focus may suppress the ring but never the hit target (min 24 px).
-- **Alt / labels:** every icon-only button has `aria-label` matching its Chinese tooltip. Decorative orbs on empty state need no alt; empty-state headline + body are the accessible content.
+### Session capsule
 
-## 5. Voice & Tone
+- Height 28, radius 999, 12px label, single line, max 180.
+- Idle: transparent, muted ink; hover: `SurfaceHover`.
+- Active: `Surface` fill, `BorderStrong` outline, ink text, 5px accent dot before the title.
+- New: dashed `BorderStrong`, plus icon, “新对话”.
+- Right-click: 重命名 / 删除. Rename replaces the capsule with a compact field and check/x.
+- Delete uses an alert dialog; no inline confirm bar.
 
-- **Register:** technical, calm, Chinese product UI. Instructional, not friendly-marketing.
-- **Sentence rhythm:** short clauses. Prefer verbs: 「获取模型」「新建对话」「重试」.
-- **Words this brand uses:** 「添加供应商」「获取模型」「新建对话」「选择模型」「重试」「以此消息为起点新建会话」.
-- **Words this brand refuses:** 「开启智能之旅」「赋能」「一键畅享」「无缝体验」「您的专属 AI 伙伴」「探索无限可能」.
-- **Address:** 「你」 implied by verb phrases; no 「您」 unless a confirm dialog needs formality. No second-person marketing copy on empty states — teach the next action, not the brand.
+### User turn
 
-## 6. Implementation Practices
+- Right-aligned note, max 84% of the reading column.
+- `Selection` fill, 10 radius, 9/13 padding, 2px left accent rule, no shadow.
+- Markdown text, selectable.
+- Actions (`复制 / 分支 / 编辑`) right aligned under the note, 11px muted, revealed on group hover/focus.
+- Editing swaps the note for a bordered text area and 取消 / 保存并重发.
 
-- **Token format:** Rust constants in one module (`theme.rs` or a `palette` block): light/dark arrays aligned to `gpui_component::ThemeColor` slots, applied after `Theme::change` then `Theme::sync_base`. Token order is part of the contract — a unit test may pin length.
-- **Component library:** `gpui-component` + `gpui-ai`; no second design system. Transcript and message actions stay custom (see AGENTS.md).
-- **Image treatment:** no photography, no illustration packs. Empty state uses `Orbs` at 48–56 px or a single Lucide icon + type. Screenshots in `docs/` are evidence, not UI chrome.
-- **Grid system:** fixed side column (232) + fluid main. Transcript content max-width 760 px, horizontally centered when the main pane exceeds 900 px. Settings content max-width 560 px, left-aligned in the main pane.
-- **Motion rules:** `ease-out`, 120–180 ms; opacity + 4 px translate for picker; height for sidebar only if free; never animate transcript scroll (list owns it).
-- **Platform:** Windows is the verification platform (200% DPI). Client-side decorations, 34 px title bar, drag region on title text only.
+### Assistant turn
 
-## 7. Anti-Patterns
+- Full reading column, no bubble. Markdown is the page.
+- Thinking strip above the answer: chevron + “思考中…” / “思考 · N 字” / “收起思考”; body is a `SurfacePressed` block with a 2px `BorderStrong` left rule, 12.5px muted, max height 200.
+- Failed reply: `SurfacePressed` block with a 2px `Danger` left rule and red text; retry in the actions row becomes red “重试”.
+- Stopped reply: muted “已停止生成”.
+- Actions (`复制 / 分支 / 重新生成`) left aligned under the answer, revealed on hover/focus.
 
-- **No DeepSeek website clone.** Same pale-blue wash + #4D6BFE is the previous identity; the redesign’s reason to exist is tool-density, not consumer-web chrome.
-- **No marketing empty states.** Empty chat teaches the next click (设置 → 添加供应商), not a slogan under a spinning orb.
-- **No equal-weight CTA row.** Settings save is primary; fetch-models, delete, cancel stay ghost.
-- **No emoji as UI decoration.** Icons are Lucide; copy is Chinese verbs.
-- **No card grid for settings.** Sections + hairlines; forms are linear.
-- **No reasoning dumped as raw JSON or interleaved without affordance.** Thinking is a collapsed strip, default closed after completion.
-- **No soft-sass card grid or drop-shadow popovers.** Radius 8 for panels, 12–16 only for the DSH-style composer and its picker; border over shadow.
-- **No feature-page language inside the product** (「探索更多模型」).
+### Composer
 
-## 8. Decision-Making
+- A 720 max card: `Surface`, 1px `Border`, 14 radius, 14 padding, soft shadow, `FocusWithin` border becomes `BorderStrong`.
+- Borderless multiline field, 1–8 lines, placeholder “写点什么…”.
+- Bottom row: model pill (model + effort, 12px, chevron) on the left; hint “Enter 发送 · Shift+Enter 换行” and a 30px accent circle on the right. While streaming, the circle becomes stop and the hint says “生成中…”.
+- The pill opens the model popover; the popover never changes layout.
 
-1. **Transcript readability wins.** If chrome competes with the answer, shrink the chrome.
-2. **Clarity over cleverness.** A cute layout that hides the model picker loses to a plain one that works.
-3. **One primary action per screen.** If everything is filled accent, nothing is primary.
-4. **Local-tool density over consumer-chat air.** Prefer 28–32 px rows over 40+ px “touch targets” designed for phones.
-5. **Accessibility floor is not negotiable.** Accent may be retuned for contrast; contrast is not retuned for brand.
-6. **Ship the smallest version of a distinctive move.** A thinking strip, not a thinking theater.
+### Model popover
 
-## 9. Workflow
+- 360 wide, 8 padding, `Surface`, `BorderStrong`, 12 radius.
+- Root: 模型 and 推理等级 rows; current values muted on the right.
+- Model sheet: search field; 7/8 rows with model id, provider name, accent dot for current; footer count and “选择第一个”.
+- Effort sheet: 默认 / 低 / 中 / 高, each with a one-line description; current marked with a dot.
 
-1. Read Objective + Product Context + this Structure section.
-2. Name the screen/state being designed (chat default, chat streaming, picker open, settings/…, failure).
-3. List information in reading order; put the 90%-of-time state first.
-4. Apply Visual Foundations tokens — no one-off hexes.
-5. Anti-pattern pass: any CTA row, card grid, slogan, or emoji → rewrite.
-6. Accessibility pass: labels, contrast, focus ring, min hit target.
-7. Implement against `AGENTS.md` stack rules; verify with UIA + capture, not compile alone.
-8. Update this file if a decision here was wrong — same commit as the code change.
+### Command palette
+
+- 560 wide, centered, `Surface`, `BorderStrong`, 12 radius.
+- Borderless search field at the top with a bottom hairline; section labels 10px; session rows 8/10 and 13px; “当前” on the active session.
+- Actions below: 新建对话 / 打开设置 / 切换明暗.
+- Enter opens the first result; Escape or an outside press closes.
+
+### Settings sheet
+
+- 920×660, `Background`, 14 radius, `BorderStrong`, clipped.
+- Header 52: “设置”, close X.
+- Index 184: 外观 / 对话 / 网络 / 模型, 7/9 rows, accent text on the active one.
+- Content: 19px section title, 12px description, 24/28 padding, scrolling.
+- Sections are separated by hairlines, not nested cards. The provider editor is one `Surface` block with fields; provider selection is a row of chips above it.
+- The model catalog is a second dialog on top: 600 wide, search, +/− rows, footer 已保留 N / M and 取消 / 完成并保存.
+
+### Empty conversation
+
+- Centered in the reading area: “从一句话开始” 24 medium; one line of guidance; if no provider, a ghost “添加接口” action.
+- No mascot, illustration, or slogan.
+
+## 6. Accessibility
+
+- Body contrast ≥ 4.5:1; muted ink is the floor on its surface; accent text is chosen per theme.
+- Every icon-only button has `Label` and `Tooltip` in Chinese; text actions are real buttons.
+- Focus ring: 2px accent, 1px offset, from the theme.
+- Actions hidden by opacity remain focusable; `GroupFocusWithin` reveals them for keyboard users.
+- Minimum hit target 24, most controls 28–32.
+- Theme choices are named in text, not color alone; selected state adds a border and “当前”.
+- No motion required to understand state.
+
+## 7. Voice
+
+- Technical, calm, Chinese UI. Short clauses; verbs first.
+- Uses: 「新建对话」「获取模型」「推理等级」「已停止生成」「重试」「复制」「分支」.
+- Refuses: 「开启智能之旅」「赋能」「无缝体验」「您的专属 AI 伙伴」.
+- Empty states teach the next action, not the brand.
+
+## 8. Implementation practices
+
+- **Theme specs are data.** `internal/app/theme.go` holds six `themeSpec` values; each has a light and dark `paletteSpec`. `themeFor(name, dark)` builds a `ui.Theme`.
+- **All color comes from `s.Palette`.** No per-theme color globals. This is what lets a theme switch be one `c.SetTheme` call with no rebuild.
+- **Theme persistence:** `Store.Theme` is the theme name, `Store.Dark` the appearance. Old `"theme": "light" | "dark"` values migrate to paper + dark.
+- **Markdown** uses palette tokens for code background/border, so code blocks follow themes too.
+- **One visual move per component.** The user note has the accent rule; the composer has the shadow; the settings sheet has the index. Do not repeat all three everywhere.
+- **Reading width is a contract.** 720 DIP; do not let settings or provider tables widen it.
+- **Hairline over shadow.** Cards are `Surface` + `Border`; the composer is the only lifted surface.
+
+## 9. Anti-patterns
+
+- No persistent left sidebar, no conversation tree, no card dashboard.
+- No role headings (“User”, “Assistant”) or avatars; the note/page contrast is enough.
+- No filled accent everywhere; one primary action per surface.
+- No mock chat API in the repo; verify against Magpie.
+- No gradients or glass in the app chrome; paper is opaque.
+- No centered marketing empty state with slogans or illustrations.
+- No tiny gray metadata that disappears below 4.5:1.
+- No per-theme hard-coded hexes outside `theme.go`.
+
+## 10. Decision making
+
+1. **The answer wins.** If chrome competes with the transcript, shrink or hide the chrome.
+2. **One column, one focus.** Navigation lives above the column, settings live over it.
+3. **Quiet by default, clear on intent.** Actions appear with hover/focus; failure turns red and explicit.
+4. **Local-tool density.** 28–32px rows; no phone-sized touch targets in the desktop chrome.
+5. **Themes are washes, not skins.** Structure and type stay fixed; only color changes.
+6. **Accessibility is not a theme option.** Contrast, labels and focus are non-negotiable.
+
+## 11. Workflow
+
+1. Name the state: empty, chat, streaming, failed, stopped, palette, settings/theme, settings/models, catalog.
+2. List what the user reads first; the answer or the next action must be first.
+3. Use theme tokens only; add a token to all six specs if a new surface is needed.
+4. Run the anti-pattern pass: sidebar, bubble grid, equal CTAs, slogan, gradient.
+5. Run the accessibility pass: labels, contrast, focus, 24px targets.
+6. Verify with `go test`, UIA and a capture against Magpie; update this file with the code.

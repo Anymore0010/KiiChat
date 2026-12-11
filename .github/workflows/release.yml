@@ -8,77 +8,56 @@ on:
 permissions:
   contents: write
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   build:
     name: build ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
-      # One platform failing must not cancel the others.
       fail-fast: false
       matrix:
         include:
-          # `cargo build --target <triple>` puts the binary under the triple,
-          # not directly in target/release — the directory is spelled out per
-          # entry because matrix values are not expression-interpolated.
+          # A portable binary per platform. `go tool mygo build` makes the
+          # installers, app bundles and disk images; attaching those needs a
+          # signed build on each runner, so this workflow keeps to the
+          # single-file binary every platform can build.
           - name: windows-x86_64
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            binary: target/x86_64-pc-windows-msvc/release/kiichat.exe
-            package: kiichat-windows-x86_64.exe
-          - name: macos-aarch64
-            os: macos-latest
-            target: aarch64-apple-darwin
-            binary: target/aarch64-apple-darwin/release/kiichat
-            package: kiichat-macos-aarch64
+            goos: windows
+            goarch: amd64
+            ext: .exe
+            ldflags: -s -w -H=windowsgui
+          - name: macos-arm64
+            goos: darwin
+            goarch: arm64
+            ext: ""
+            ldflags: -s -w
           - name: linux-x86_64
-            os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            binary: target/x86_64-unknown-linux-gnu/release/kiichat
-            package: kiichat-linux-x86_64
+            goos: linux
+            goarch: amd64
+            ext: ""
+            ldflags: -s -w
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Go
+        uses: actions/setup-go@v5
         with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: . -> target
-
-      # GPUI's windowing backends link these on Linux; the other platforms
-      # need nothing beyond the toolchain.
-      - name: Install Linux dependencies
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev \
-            libxcb1-dev libxcb-randr0-dev libxcb-shape0-dev \
-            libxcb-xfixes0-dev libxcb-xkb-dev libxcb-keysyms1-dev \
-            libxcb-icccm4-dev libxcb-image0-dev libxcb-util0-dev \
-            libfontconfig-dev libfreetype-dev libssl-dev \
-            pkg-config cmake
+          go-version-file: go.mod
+          cache: true
 
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
-
-      - name: Package
-        shell: bash
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
         run: |
           mkdir -p dist
-          cp "${{ matrix.binary }}" "dist/${{ matrix.package }}"
-          ls -l dist
+          go build -trimpath -ldflags "${{ matrix.ldflags }}" \
+            -o "dist/kiichat-${{ matrix.name }}${{ matrix.ext }}" .
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.package }}
-          path: dist/${{ matrix.package }}
+          name: kiichat-${{ matrix.name }}
+          path: dist/kiichat-${{ matrix.name }}${{ matrix.ext }}
           if-no-files-found: error
 
   publish:

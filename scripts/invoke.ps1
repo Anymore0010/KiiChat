@@ -1,4 +1,4 @@
-param([string]$NameB64 = "", [string]$Name = "")
+param([string]$NameB64 = "", [string]$Name = "", [string]$Process = "kiichat")
 
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -12,7 +12,7 @@ if ($NameB64 -ne "") {
     $Name = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($NameB64))
 }
 
-$proc = Get-Process -Name kiichat -ErrorAction SilentlyContinue |
+$proc = Get-Process -Name $Process -ErrorAction SilentlyContinue |
     Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 if (-not $proc) { Write-Output "no window"; exit 1 }
 [Fg3]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
