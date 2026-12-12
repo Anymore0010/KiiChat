@@ -28,7 +28,7 @@ func (a *App) welcome() {
 			if len(a.providers.Get()) == 0 {
 				return "先添加一个 OpenAI 兼容的接口，再回来写第一句话。"
 			}
-			return "Enter 发送，Shift+Enter 换行。输入框左下角可以切换模型与推理等级。"
+			return "Enter 发送，Shift+Enter 换行。输入框左下角可以切换模型与思考强度。"
 		}).Style(s.MaxWidth(420), s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 		ui.Show(func() bool { return len(a.providers.Get()) == 0 }, func() {
 			ghostButton("添加接口", func() {
@@ -285,8 +285,9 @@ func (a *App) composerArea() {
 			a.composerEl = area
 			area.Focus()
 
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				a.modelPill()
+				a.effortPill()
 				ui.Spacer()
 				ui.Text(func() string {
 					if a.streaming.Get() {
@@ -315,12 +316,12 @@ func (a *App) modelPill() {
 		s.FontSize(12),
 		s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
-	).Label("选择模型与推理等级").
+	).Label("选择模型").
 		Tooltip(func() string {
 			if provider := a.providerForCurrent(); provider != nil {
-				return "模型与推理等级 · " + provider.Name
+				return "选择模型 · " + provider.Name
 			}
-			return "模型与推理等级"
+			return "选择模型"
 		}).
 		OnClick(a.togglePicker).
 		Children(func() {
@@ -330,16 +331,49 @@ func (a *App) modelPill() {
 				if model == "" {
 					model = "选择模型"
 				}
-				if effort := a.effectiveReasoning(); effort.Valid() {
-					return model + " · " + effort.Label()
-				}
 				return model
-			}).Style(s.FontSize(12), s.SingleLine(true), s.MaxWidth(240), s.TextColor(s.Palette.Text))
+			}).Style(s.FontSize(12), s.SingleLine(true), s.MaxWidth(250), s.TextColor(s.Palette.Text))
 			ui.Icon(iconChevrons).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted))
 		})
 	ui.Popover(pill, a.pickerOpen, func(panel ui.Element) {
 		a.modelPicker(panel)
 	}, ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: 8})
+}
+
+func (a *App) effortPill() {
+	pill := ui.Button("").Style(
+		s.Height(26),
+		s.Padding(0, 8),
+		s.Gap(4),
+		s.Radius(7),
+		s.Background(s.Transparent),
+		s.BorderWidth(0),
+		s.FontSize(12),
+		s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+	).Label("选择思考强度").
+		Tooltip(func() string {
+			return "思考强度 · " + effortLabel(a.effectiveReasoning())
+		}).
+		OnClick(a.toggleEffort).
+		Children(func() {
+			ui.Icon(iconBrain).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(func() string {
+				a.sessions.Get()
+				return effortLabel(a.effectiveReasoning())
+			}).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(s.Palette.Text))
+			ui.Icon(iconChevrons).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted))
+		})
+	ui.Popover(pill, a.effortOpen, func(panel ui.Element) {
+		a.effortPicker(panel)
+	}, ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: 8})
+}
+
+func effortLabel(effort store.ReasoningEffort) string {
+	if effort.Valid() {
+		return "思考 " + effort.Label()
+	}
+	return "思考 默认"
 }
 
 func (a *App) sendButton() {
@@ -368,6 +402,7 @@ type pickRow struct {
 	ProviderID   string
 	ProviderName string
 	ModelID      string
+	DisplayName  string
 }
 
 func (a *App) togglePicker() {
@@ -375,13 +410,28 @@ func (a *App) togglePicker() {
 		a.pickerOpen.Set(false)
 		return
 	}
-	a.pickerPage.Set("root")
+	a.effortOpen.Set(false)
+	a.pickerQuery.Set("")
 	a.pickerOpen.Set(true)
+	a.wait(16*time.Millisecond, func() {
+		if a.pickerFocus != nil {
+			a.pickerFocus.Focus()
+		}
+	})
+}
+
+func (a *App) toggleEffort() {
+	if a.effortOpen.Peek() {
+		a.effortOpen.Set(false)
+		return
+	}
+	a.pickerOpen.Set(false)
+	a.effortOpen.Set(true)
 }
 
 func (a *App) modelPicker(panel ui.Element) {
 	panel.Style(
-		s.Width(360),
+		s.Width(380),
 		s.MaxWidth(s.Percent(92)),
 		s.Padding(8),
 		s.Radius(12),
@@ -390,70 +440,18 @@ func (a *App) modelPicker(panel ui.Element) {
 		s.BorderWidth(1),
 		s.BorderColor(s.Palette.BorderStrong),
 	)
-	ui.Dynamic(func() {
-		switch a.pickerPage.Get() {
-		case "models":
-			a.pickerModels()
-		case "effort":
-			a.pickerEffort()
-		default:
-			a.pickerRoot()
-		}
-	})
+	a.pickerModels()
 }
 
-func (a *App) pickerHeader(title string) {
+func (a *App) sheetHeader(title string, close func()) {
 	ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Padding(2, 2)).Children(func() {
-		a.iconButton("返回", iconBack, func() { a.pickerPage.Set("root") })
 		ui.Text(title).Style(s.Grow(1), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		a.iconButton("关闭", iconX, func() { a.pickerOpen.Set(false) })
-	})
-}
-
-func (a *App) pickerRoot() {
-	model := a.effectiveModel()
-	if model == "" {
-		model = "未选择模型"
-	}
-	effort := a.effectiveReasoning()
-	effortLabel := "默认"
-	if effort.Valid() {
-		effortLabel = effort.Label()
-	}
-	ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Padding(2, 2)).Children(func() {
-		ui.Text("模型与推理等级").Style(s.Grow(1), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		a.iconButton("关闭", iconX, func() { a.pickerOpen.Set(false) })
-	})
-	ui.Row().Style(
-		s.Gap(12), s.Padding(7, 9), s.Radius(7), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(s.Palette.SurfaceHover)),
-	).Label("模型").OnClick(func() {
-		a.pickerPage.Set("models")
-		a.pickerQuery.Set("")
-		a.wait(16*time.Millisecond, func() {
-			if a.pickerFocus != nil {
-				a.pickerFocus.Focus()
-			}
-		})
-	}).Children(func() {
-		ui.Text("模型").Style(s.FontSize(13), s.Grow(1))
-		ui.Text(model).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MaxWidth(220))
-		ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted))
-	})
-	ui.Row().Style(
-		s.Gap(12), s.Padding(7, 9), s.Radius(7), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(s.Palette.SurfaceHover)),
-	).Label("推理等级").OnClick(func() {
-		a.pickerPage.Set("effort")
-	}).Children(func() {
-		ui.Text("推理等级").Style(s.FontSize(13), s.Grow(1))
-		ui.Text(effortLabel).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted))
+		a.iconButton("关闭", iconX, close)
 	})
 }
 
 func (a *App) pickerModels() {
-	a.pickerHeader("模型")
+	a.sheetHeader("模型", func() { a.pickerOpen.Set(false) })
 	search := ui.TextInput(a.pickerQuery).Placeholder("搜索模型或供应商")
 	search.Label("搜索模型")
 	search.Style(s.Height(30))
@@ -473,7 +471,7 @@ func (a *App) pickerModels() {
 			})
 		})
 	}, func() {
-		ui.ScrollView().Style(s.MaxHeight(300), s.MinHeight(0), s.Padding(0, 1)).Children(func() {
+		ui.ScrollView().Style(s.MaxHeight(320), s.MinHeight(0), s.Padding(0, 1)).Children(func() {
 			ui.Column().Style(s.Gap(1)).Children(func() {
 				ui.For(a.pickerRows, func(row pickRow) string {
 					return row.ProviderID + "\x00" + row.ModelID
@@ -482,6 +480,10 @@ func (a *App) pickerModels() {
 						a.sessions.Get()
 						return a.currentProviderID() == row.ProviderID && a.effectiveModel() == row.ModelID
 					}
+					display := row.DisplayName
+					if display == "" {
+						display = row.ModelID
+					}
 					ui.Row().Style(
 						s.Gap(8), s.Padding(7, 8), s.Radius(7), s.Cursor(s.CursorPointer),
 						s.Hover(s.Background(s.Palette.SurfaceHover)),
@@ -489,8 +491,15 @@ func (a *App) pickerModels() {
 					).Label("模型：" + row.ModelID + "（" + row.ProviderName + "）").
 						OnClick(func() { a.pickModel(row.ProviderID, row.ModelID) }).
 						Children(func() {
-							ui.Text(row.ModelID).Style(s.FontSize(13), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-							ui.Text(row.ProviderName).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MaxWidth(110))
+							ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+								ui.Text(display).Style(s.FontSize(13), s.SingleLine(true))
+								ui.Show(func() bool {
+									return row.DisplayName != "" && row.DisplayName != row.ModelID
+								}, func() {
+									ui.Text(row.ModelID).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+								})
+							})
+							ui.Text(row.ProviderName).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MaxWidth(100))
 							ui.Show(current, func() {
 								ui.Box().Style(s.Width(5), s.Height(5), s.Radius(999), s.Background(s.Palette.Accent))
 							})
@@ -513,8 +522,18 @@ func (a *App) pickerModels() {
 	})
 }
 
-func (a *App) pickerEffort() {
-	a.pickerHeader("推理等级")
+func (a *App) effortPicker(panel ui.Element) {
+	panel.Style(
+		s.Width(280),
+		s.MaxWidth(s.Percent(92)),
+		s.Padding(8),
+		s.Radius(12),
+		s.Gap(6),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1),
+		s.BorderColor(s.Palette.BorderStrong),
+	)
+	a.sheetHeader("思考强度", func() { a.effortOpen.Set(false) })
 	options := []struct {
 		value store.ReasoningEffort
 		label string
@@ -536,7 +555,7 @@ func (a *App) pickerEffort() {
 				s.Gap(10), s.Padding(7, 9), s.Radius(7), s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
 				s.When(selected, s.Background(s.Palette.SurfaceHover)),
-			).Label("推理等级：" + option.label).OnClick(func() {
+			).Label("思考强度：" + option.label).OnClick(func() {
 				a.pickEffort(option.value)
 			}).Children(func() {
 				ui.Column().Style(s.Gap(1), s.Grow(1)).Children(func() {
@@ -564,15 +583,15 @@ func (a *App) pickerRows() []pickRow {
 	out := []pickRow{}
 	for _, provider := range providers {
 		for _, model := range provider.Models {
-			if query != "" &&
-				!strings.Contains(strings.ToLower(model.ID), query) &&
-				!strings.Contains(strings.ToLower(provider.Name), query) {
+			haystack := strings.ToLower(model.ID + " " + model.DisplayName + " " + provider.Name)
+			if query != "" && !strings.Contains(haystack, query) {
 				continue
 			}
 			out = append(out, pickRow{
 				ProviderID:   provider.ID,
 				ProviderName: provider.Name,
 				ModelID:      model.ID,
+				DisplayName:  model.DisplayName,
 			})
 		}
 	}
@@ -595,7 +614,6 @@ func (a *App) pickModel(providerID, modelID string) {
 	session.ProviderID = providerID
 	session.Model = modelID
 	a.pickerOpen.Set(false)
-	a.pickerPage.Set("root")
 	a.refreshSessions()
 	a.persist()
 	a.focusComposer()
@@ -607,8 +625,7 @@ func (a *App) pickEffort(effort store.ReasoningEffort) {
 		return
 	}
 	session.Reasoning = effort
-	a.pickerOpen.Set(false)
-	a.pickerPage.Set("root")
+	a.effortOpen.Set(false)
 	a.refreshSessions()
 	a.persist()
 	a.focusComposer()
@@ -669,13 +686,17 @@ func (a *App) startStream(session *store.Session, message *store.Message, view *
 	}
 	a.stream = run
 	a.streaming.Set(true)
+	var outputCap uint32
+	if info := provider.ModelByID(model); info != nil {
+		outputCap = info.MaxTokens
+	}
 	request := api.ChatRequest{
 		BaseURL:      provider.BaseURL,
 		APIKey:       provider.APIKeyPlain(),
 		API:          provider.API,
 		Model:        model,
 		Messages:     messages,
-		MaxTokens:    provider.MaxTokensFor(model),
+		OutputCap:    outputCap,
 		SystemPrompt: a.st.SystemPrompt,
 		Temperature:  a.st.Temperature,
 		Reasoning:    session.Reasoning,
@@ -854,6 +875,8 @@ func (a *App) submitEdit() {
 // branchFrom copies the conversation through one message into a new session.
 func (a *App) branchFrom(message *store.Message) {
 	a.cancelStream()
+	a.pickerOpen.Set(false)
+	a.effortOpen.Set(false)
 	session := a.currentSession()
 	if session == nil {
 		return

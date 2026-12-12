@@ -30,11 +30,11 @@
 ## 功能
 
 - **默认 Magpie。** 首次启动预置本机 Magpie 网关（`http://127.0.0.1:3425/v1`，API Key `magpie`，默认模型 `group/deepseek-flash`）。Magpie 需要在本机运行；也可以随时换成其他供应商。
-- **供应商与模型。** 支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 三种接口格式；点「获取模型」拉取模型目录，用 +/− 挑选要保留的模型，并保存上下文窗口与输出上限。
-- **模型与推理等级。** 输入框左下角的模型胶囊打开模型列表与推理等级；选择会绑定到当前会话，每个会话单独记忆。
+- **供应商与模型。** 支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 三种接口格式。新增供应商时可以点「自动检测」，通过模型列表和一次最小请求判断协议；点「获取模型」拉取目录后，每个模型会显示上下文、输出能力、推理等级、模态、工具支持与价格，用 +/− 或全选/清空挑选。
+- **模型与思考强度。** 输入框左下角有两个独立选择器：模型，以及思考强度（默认 / 低 / 中 / 高）。选择会绑定到当前会话，每个会话单独记忆。没有额外的「输出上限」设置，Chat Completions / Responses 交给模型决定，Anthropic 使用模型目录里的输出能力。
 - **流式对话。** SSE 逐字输出，Markdown 渲染、代码高亮；支持 DeepSeek/GLM 的 `reasoning_content`、Responses 的 reasoning summary 与 Anthropic 的 thinking，思考过程可折叠。
 - **消息操作。** 复制、以某条消息为起点新建会话（分支）、重新生成；用户消息可以编辑并重发。失败原因显示在消息下方，重试按钮变红；生成中可以随时停止，已生成的部分会保留并标注「已停止生成」。
-- **会话管理。** 顶部胶囊切换会话；右键或悬停可重命名、删除，删除需要二次确认。标题自动取第一条消息。
+- **会话管理。** 顶部胶囊切换会话；悬停时出现叉号，点击即可关闭会话（带「撤销」），右键可重命名或永久删除（需要二次确认）。标题自动取第一条消息。
 - **对话参数。** 设置里可写全局系统提示词、设置采样温度（0–2，留空用接口默认值）；三种接口格式会分别用正确的方式携带它们。
 - **代理设置。** 跟随系统、不使用代理、自定义代理三选一。Windows 下「跟随系统」会读取 Internet Settings，其他平台读取代理环境变量。
 - **本地状态。** 全部状态存于一个 JSON 文件，没有服务端、账号或遥测；API Key 以本机密钥混淆存储（不是系统钥匙串级加密）。
@@ -69,14 +69,14 @@ go tool mygo dev
 ## 使用
 
 1. 启动 Magpie，再启动 KiiChat。输入框左下角应显示 `group/deepseek-flash`。
-2. 直接输入并按 Enter。需要更换模型时点左下角的模型名：先选「模型」，再选「推理等级」。
-3. 顶部胶囊切换或新建会话；`＋ 新对话` 也可以。`⌘K` / `Ctrl+K` 搜索会话、新建对话、打开设置或切换明暗。
+2. 直接输入并按 Enter。点左下角的模型名切换模型；旁边的思考图标切换思考强度。
+3. 顶部胶囊切换或新建会话；`＋ 新对话` 也可以。悬停会话胶囊会出现叉号，点击关闭并可在提示里撤销。`⌘K` / `Ctrl+K` 搜索会话、新建对话、打开设置或切换明暗。
 4. 右上角齿轮打开设置：
    - **外观**：六套主题 × 浅色/深色。
    - **对话**：全局系统提示词与采样温度。
    - **网络**：代理方式。
-   - **模型**：供应商列表、接口格式、Base URL、API Key、默认输出上限、获取模型。
-5. 在「模型」里点「获取模型」，Magpie 会返回当前所有模型；用 +/− 挑选，完成后写入供应商。
+   - **模型**：供应商列表、接口格式（可自动检测）、Base URL、API Key、获取模型。
+5. 在「模型」里点「自动检测」确认接口格式，再点「获取模型」。Magpie 会返回当前所有模型和参数；用 +/−（或全选/清空）挑选，完成后写入供应商。
 
 ## 兼容性
 
@@ -87,8 +87,8 @@ go tool mygo dev
 | Anthropic Messages | `POST /messages` | `GET /models` | `x-api-key` + `anthropic-version` |
 
 - Magpie 默认使用 Chat Completions 形状，一个地址聚合多个供应商与模型。
-- 输出上限：Chat Completions 用 `max_tokens`（`o1` / `o3` / `o4` / `gpt-5` 改用 `max_completion_tokens`），Responses 用 `max_output_tokens`，Anthropic 用 `max_tokens`。
-- 推理等级：Chat Completions 发 `reasoning_effort`，Responses 发 `reasoning.effort`，Anthropic 换算成 `thinking.budget_tokens`（低/中/高 = 1024/4096/8192）。不支持的接口可能忽略或拒绝该字段。
+- 输出上限：不再作为供应商设置发送。Chat Completions 和 Responses 不固定 `max_tokens` / `max_output_tokens`；Messages 接口必填，因此使用模型目录里的输出能力，目录没有时回退 8192，并确保大于思考预算。
+- 思考强度（协议层常称 reasoning effort）：Chat Completions 发 `reasoning_effort`，Responses 发 `reasoning.effort`，Anthropic 换算成 `thinking.budget_tokens`（低/中/高 = 1024/4096/8192）。不支持的接口可能忽略或拒绝该字段。
 
 ## 主题
 
@@ -132,7 +132,7 @@ go tool mygo build              # MyGo 打包：build/<os>-<arch>/
 - 单窗口；所有会话在一个 JSON 文件里，不分页。
 - 系统提示词与采样温度是全局设置，不能按会话覆盖。
 - 分支会复制消息，不共享后续对话。
-- 推理等级是尽力而为：不同网关支持的等级不同，Magpie 的模型当前支持 low/high/max，界面统一显示低/中/高，由网关决定如何映射。
+- 思考强度是尽力而为：不同网关支持的等级不同，Magpie 的模型当前支持 low/high/max，界面统一显示低/中/高，由网关决定如何映射。
 - API Key 是本机混淆，不是系统级加密。
 - Windows 是主要验证平台；macOS / Linux 编译通过，但 UI 细节未逐项手工验证。
 

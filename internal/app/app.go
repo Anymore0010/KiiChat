@@ -83,7 +83,7 @@ type App struct {
 	views map[string]*messageView
 
 	pickerOpen  *ui.Signal[bool]
-	pickerPage  *ui.Signal[string]
+	effortOpen  *ui.Signal[bool]
 	pickerQuery *ui.Signal[string]
 	pickerFocus *ui.TextInputElement
 
@@ -103,21 +103,21 @@ type App struct {
 	proxyMode  *ui.Signal[string]
 	proxyDraft *ui.Signal[string]
 
-	epID       string
-	epSelected *ui.Signal[string]
-	epName     *ui.Signal[string]
-	epBase     *ui.Signal[string]
-	epKey      *ui.Signal[string]
-	epMax      *ui.Signal[string]
-	epAPI      *ui.Signal[string]
-	epStatus   *ui.Signal[string]
-	epFetching *ui.Signal[bool]
-	epModels   *ui.Signal[[]store.ModelInfo]
-	catOpen    *ui.Signal[bool]
-	catQuery   *ui.Signal[string]
-	catModels  *ui.Signal[[]store.ModelInfo]
-	catPicked  *ui.Signal[[]string]
-	showKey    *ui.Signal[bool]
+	epID        string
+	epSelected  *ui.Signal[string]
+	epName      *ui.Signal[string]
+	epBase      *ui.Signal[string]
+	epKey       *ui.Signal[string]
+	epAPI       *ui.Signal[string]
+	epStatus    *ui.Signal[string]
+	epFetching  *ui.Signal[bool]
+	epDetecting *ui.Signal[bool]
+	epModels    *ui.Signal[[]store.ModelInfo]
+	catOpen     *ui.Signal[bool]
+	catQuery    *ui.Signal[string]
+	catModels   *ui.Signal[[]store.ModelInfo]
+	catPicked   *ui.Signal[[]string]
+	showKey     *ui.Signal[bool]
 
 	confirmSession   *ui.Signal[bool]
 	pendingSessionID string
@@ -163,7 +163,7 @@ func newApp(st store.Store) *App {
 		streaming: ui.NewSignal(false),
 
 		pickerOpen:  ui.NewSignal(false),
-		pickerPage:  ui.NewSignal("root"),
+		effortOpen:  ui.NewSignal(false),
 		pickerQuery: ui.NewSignal(""),
 
 		paletteOpen:  ui.NewSignal(false),
@@ -181,15 +181,15 @@ func newApp(st store.Store) *App {
 		proxyMode:  ui.NewSignal(string(st.Proxy.Mode)),
 		proxyDraft: ui.NewSignal(st.Proxy.URL),
 
-		epSelected: ui.NewSignal(""),
-		epName:     ui.NewSignal(""),
-		epBase:     ui.NewSignal(""),
-		epKey:      ui.NewSignal(""),
-		epMax:      ui.NewSignal("8192"),
-		epAPI:      ui.NewSignal(string(store.APIOpenAIChat)),
-		epStatus:   ui.NewSignal(""),
-		epFetching: ui.NewSignal(false),
-		epModels:   ui.NewSignalFunc([]store.ModelInfo{}, nil),
+		epSelected:  ui.NewSignal(""),
+		epName:      ui.NewSignal(""),
+		epBase:      ui.NewSignal(""),
+		epKey:       ui.NewSignal(""),
+		epAPI:       ui.NewSignal(string(store.APIOpenAIChat)),
+		epStatus:    ui.NewSignal(""),
+		epFetching:  ui.NewSignal(false),
+		epDetecting: ui.NewSignal(false),
+		epModels:    ui.NewSignalFunc([]store.ModelInfo{}, nil),
 
 		catOpen:   ui.NewSignal(false),
 		catQuery:  ui.NewSignal(""),
@@ -336,9 +336,9 @@ func (a *App) sessionStrip() {
 
 func (a *App) sessionCapsule(session *store.Session) {
 	active := func() bool { return a.current.Get() == session.ID }
-	ui.Button("").Style(
+	ui.Row().Group().Style(
 		s.Height(28),
-		s.Padding(0, 10),
+		s.Padding(0, 6, 0, 10),
 		s.Gap(6),
 		s.Radius(999),
 		s.BorderWidth(1),
@@ -346,19 +346,37 @@ func (a *App) sessionCapsule(session *store.Session) {
 		s.BorderColor(s.Transparent),
 		s.FontSize(12),
 		s.TextColor(s.Palette.TextMuted),
+		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 		s.When(active, s.Background(s.Palette.Surface), s.BorderColor(s.Palette.BorderStrong), s.TextColor(s.Palette.Text)),
-	).Label("会话：" + session.Title).Tooltip("会话：" + session.Title).
-		OnClick(func() { a.selectSession(session.ID) }).
-		ContextMenu(func(m *ui.Menu) {
-			m.Item("重命名会话").OnClick(func() { a.beginRename(session) })
-			m.Separator()
-			m.Item("删除会话").OnClick(func() { a.requestDeleteSession(session.ID) })
-		}).Children(func() {
-		ui.Show(active, func() {
-			ui.Box().Style(s.Width(5), s.Height(5), s.Radius(999), s.Background(s.Palette.Accent))
+	).ContextMenu(func(m *ui.Menu) {
+		m.Item("重命名会话").OnClick(func() { a.beginRename(session) })
+		m.Separator()
+		m.Item("删除会话").OnClick(func() { a.requestDeleteSession(session.ID) })
+	}).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Cursor(s.CursorPointer)).
+			Label("会话：" + session.Title).Tooltip("会话：" + session.Title).
+			OnClick(func() { a.selectSession(session.ID) }).Children(func() {
+			ui.Show(active, func() {
+				ui.Box().Style(s.Width(5), s.Height(5), s.Radius(999), s.Background(s.Palette.Accent))
+			})
+			ui.Text(session.Title).Style(s.SingleLine(true), s.MaxWidth(190), s.MinWidth(0))
 		})
-		ui.Text(session.Title).Style(s.SingleLine(true), s.MaxWidth(180))
+		ui.Row().Style(
+			s.Opacity(0),
+			s.GroupHover(s.Opacity(1)),
+			s.GroupFocusWithin(s.Opacity(1)),
+		).Children(func() {
+			ui.Button("").Style(
+				s.Width(18), s.Height(18), s.Padding(0), s.Radius(999),
+				s.Background(s.Transparent), s.BorderWidth(0),
+				s.Align(s.Center), s.Justify(s.Center),
+				s.Hover(s.Background(s.Palette.SurfacePressed)),
+			).Label("关闭会话：" + session.Title).Tooltip("关闭会话").
+				OnClick(func() { a.closeSession(session.ID) }).Children(func() {
+				ui.Icon(iconX).Style(s.Width(11), s.Height(11))
+			})
+		})
 	})
 }
 
@@ -534,6 +552,7 @@ func (a *App) openPalette() {
 	}
 	a.paletteQuery.Set("")
 	a.pickerOpen.Set(false)
+	a.effortOpen.Set(false)
 	a.paletteOpen.Set(true)
 	a.wait(20*time.Millisecond, func() {
 		if a.paletteFocus != nil {
@@ -695,6 +714,7 @@ func (a *App) setThemeName(name store.Theme) {
 func (a *App) showSettings() {
 	a.paletteOpen.Set(false)
 	a.pickerOpen.Set(false)
+	a.effortOpen.Set(false)
 	a.settingsOpen.Set(true)
 	if a.epSelected.Peek() == "" {
 		var provider *store.Provider
@@ -801,6 +821,7 @@ func (a *App) newSession() {
 	a.current.Set(session.ID)
 	a.messages.Set([]*store.Message{})
 	a.pickerOpen.Set(false)
+	a.effortOpen.Set(false)
 	a.renaming.Set("")
 	a.refreshSessions()
 	a.persist()
@@ -814,6 +835,7 @@ func (a *App) selectSession(id string) {
 	a.cancelStream()
 	a.current.Set(id)
 	a.pickerOpen.Set(false)
+	a.effortOpen.Set(false)
 	a.renaming.Set("")
 	a.editing.Set("")
 	session := a.st.SessionByID(id)
@@ -846,6 +868,8 @@ func (a *App) deleteSession(id string) {
 			remaining = append(remaining, session)
 		}
 	}
+	a.pickerOpen.Set(false)
+	a.effortOpen.Set(false)
 	a.st.Sessions = remaining
 	if a.current.Peek() == id {
 		a.st.EnsureSession()
@@ -854,6 +878,90 @@ func (a *App) deleteSession(id string) {
 	}
 	if a.renaming.Peek() == id {
 		a.renaming.Set("")
+	}
+	a.refreshSessions()
+	a.persist()
+}
+
+// closeSession closes a tab without asking: the toast offers the undo, which
+// is the lighter counterpart of the context menu's permanent delete.
+func (a *App) closeSession(id string) {
+	session := a.st.SessionByID(id)
+	if session == nil {
+		return
+	}
+	index := 0
+	for i, candidate := range a.st.Sessions {
+		if candidate.ID == id {
+			index = i
+			break
+		}
+	}
+	wasCurrent := a.current.Peek() == id
+	if a.stream != nil && a.stream.session != nil && a.stream.session.ID == id {
+		a.cancelStream()
+	}
+	if a.renaming.Peek() == id {
+		a.renaming.Set("")
+	}
+	a.pickerOpen.Set(false)
+	a.effortOpen.Set(false)
+	remaining := make([]*store.Session, 0, len(a.st.Sessions)-1)
+	remaining = append(remaining, a.st.Sessions[:index]...)
+	remaining = append(remaining, a.st.Sessions[index+1:]...)
+	a.st.Sessions = remaining
+	fallbackID := ""
+	if wasCurrent {
+		if len(a.st.Sessions) == 0 {
+			fallbackID = a.st.EnsureSession().ID
+		}
+		next := a.st.Sessions[min(index, len(a.st.Sessions)-1)]
+		a.current.Set(next.ID)
+		a.messages.Set(append([]*store.Message(nil), next.Messages...))
+		for _, message := range next.Messages {
+			a.ensureView(message)
+		}
+		a.focusComposer()
+	}
+	a.refreshSessions()
+	a.persist()
+	if a.c != nil {
+		a.c.ToastAction(fmt.Sprintf("已关闭「%s」", session.Title), "撤销", func() {
+			a.restoreSession(session, index, wasCurrent, fallbackID)
+		})
+	}
+}
+
+func (a *App) restoreSession(session *store.Session, index int, selectIt bool, fallbackID string) {
+	if session == nil || a.st.SessionByID(session.ID) != nil {
+		return
+	}
+	// If closing the last tab created an empty placeholder, undo replaces it
+	// rather than leaving two tabs behind.
+	if fallbackID != "" && fallbackID != session.ID {
+		if fallback := a.st.SessionByID(fallbackID); fallback != nil && len(fallback.Messages) == 0 && fallback.Title == store.DefaultTitle {
+			remaining := make([]*store.Session, 0, len(a.st.Sessions)-1)
+			for _, candidate := range a.st.Sessions {
+				if candidate.ID != fallbackID {
+					remaining = append(remaining, candidate)
+				}
+			}
+			a.st.Sessions = remaining
+		}
+	}
+	if index < 0 || index > len(a.st.Sessions) {
+		index = len(a.st.Sessions)
+	}
+	a.st.Sessions = append(a.st.Sessions, nil)
+	copy(a.st.Sessions[index+1:], a.st.Sessions[index:])
+	a.st.Sessions[index] = session
+	if selectIt {
+		a.current.Set(session.ID)
+		a.messages.Set(append([]*store.Message(nil), session.Messages...))
+		for _, message := range session.Messages {
+			a.ensureView(message)
+		}
+		a.focusComposer()
 	}
 	a.refreshSessions()
 	a.persist()

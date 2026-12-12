@@ -53,9 +53,6 @@ func TestLegacyConfigDefaults(t *testing.T) {
 	if provider.API != APIOpenAIChat {
 		t.Fatalf("api = %q", provider.API)
 	}
-	if provider.MaxTokens != DefaultMaxTokens {
-		t.Fatalf("max tokens = %d", provider.MaxTokens)
-	}
 	if store.Theme != ThemePaper || store.Dark || store.Proxy.Mode != ProxySystem {
 		t.Fatalf("theme/proxy = %q dark=%v/%q", store.Theme, store.Dark, store.Proxy.Mode)
 	}
@@ -70,7 +67,12 @@ func TestLegacyConfigDefaults(t *testing.T) {
 func TestModelListAcceptsIDsAndObjects(t *testing.T) {
 	raw := `{"providers":[{
 		"id":"p","name":"Mock","base_url":"http://x/v1","api_key":"",
-		"models":["legacy-id",{"id":"rich","max_tokens":4096,"context_window":128000}]
+		"models":["legacy-id",{
+			"id":"rich","display_name":"Rich Model","max_tokens":4096,"context_window":128000,
+			"reasoning_levels":["low","high"],"input_modalities":["text","image"],
+			"output_modalities":["text"],"supports_tools":true,
+			"price_input_per_million":0.15,"price_output_per_million":0.6
+		}]
 	}],"sessions":[]}`
 	var store Store
 	if err := json.Unmarshal([]byte(raw), &store); err != nil {
@@ -85,11 +87,15 @@ func TestModelListAcceptsIDsAndObjects(t *testing.T) {
 	if len(models) != 2 || models[0].ID != "legacy-id" || models[1].MaxTokens != 4096 {
 		t.Fatalf("models = %+v", models)
 	}
-	if got := provider.MaxTokensFor("rich"); got != 4096 {
-		t.Fatalf("model budget = %d", got)
+	rich := provider.ModelByID("rich")
+	if rich == nil || rich.DisplayName != "Rich Model" || !rich.SupportsTools {
+		t.Fatalf("rich = %+v", rich)
 	}
-	if got := provider.MaxTokensFor("legacy-id"); got != DefaultMaxTokens {
-		t.Fatalf("fallback budget = %d", got)
+	if len(rich.ReasoningLevels) != 2 || rich.PriceInputPerMillion != 0.15 {
+		t.Fatalf("rich params = %+v", rich)
+	}
+	if provider.ModelByID("missing") != nil {
+		t.Fatal("unexpected model")
 	}
 }
 

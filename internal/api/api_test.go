@@ -34,7 +34,7 @@ func requestFor(api store.ApiFormat, system string, temperature *float64, reason
 		API:          api,
 		Model:        "mock-mini",
 		Messages:     []store.ChatMessage{{Role: store.RoleUser, Content: "你好"}},
-		MaxTokens:    4096,
+		OutputCap:    4096,
 		SystemPrompt: system,
 		Temperature:  temperature,
 		Reasoning:    reasoning,
@@ -48,8 +48,13 @@ func TestChatCompletionsBody(t *testing.T) {
 	if url != "http://127.0.0.1:1/v1/chat/completions" {
 		t.Fatalf("url = %q", url)
 	}
-	if body["max_tokens"] != uint32(4096) || body["temperature"] != 0.2 || body["stream"] != true {
+	if body["temperature"] != 0.2 || body["stream"] != true {
 		t.Fatalf("body = %+v", body)
+	}
+	for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
+		if _, ok := body[key]; ok {
+			t.Fatalf("%s should not be pinned: %+v", key, body)
+		}
 	}
 	messages := body["messages"].([]map[string]any)
 	if len(messages) != 2 || messages[0]["role"] != "system" || messages[0]["content"] != "简短回答。" {
@@ -60,26 +65,27 @@ func TestChatCompletionsBody(t *testing.T) {
 	}
 }
 
-func TestReasoningModelsUseCompletionTokens(t *testing.T) {
-	req := requestFor(store.APIOpenAIChat, "", nil, "")
-	req.Model = "o3-mini"
-	_, body := buildRequest(req)
-	if body["max_completion_tokens"] != uint32(4096) {
-		t.Fatalf("body = %+v", body)
-	}
-	if _, ok := body["max_tokens"]; ok {
-		t.Fatalf("max_tokens present: %+v", body)
+func TestOutputLimitIsNotSentForChatOrResponses(t *testing.T) {
+	for _, format := range []store.ApiFormat{store.APIOpenAIChat, store.APIOpenAIResponses} {
+		req := requestFor(format, "", nil, "")
+		req.Model = "o3-mini"
+		_, body := buildRequest(req)
+		for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
+			if _, ok := body[key]; ok {
+				t.Fatalf("%s sent for %s: %+v", key, format, body)
+			}
+		}
 	}
 }
 
 func TestResponsesBody(t *testing.T) {
 	temperature := 0.2
 	_, body := buildRequest(requestFor(store.APIOpenAIResponses, "简短回答。", &temperature, ""))
-	if body["max_output_tokens"] != uint32(4096) || body["instructions"] != "简短回答。" {
+	if body["instructions"] != "简短回答。" {
 		t.Fatalf("body = %+v", body)
 	}
-	if _, ok := body["max_tokens"]; ok {
-		t.Fatalf("max_tokens present: %+v", body)
+	if _, ok := body["max_output_tokens"]; ok {
+		t.Fatalf("max_output_tokens present: %+v", body)
 	}
 	input := body["input"].([]map[string]any)
 	if len(input) != 1 || input[0]["role"] != "user" {
@@ -185,7 +191,13 @@ func TestDeltaExtraction(t *testing.T) {
 
 func TestParseModelsAliases(t *testing.T) {
 	body := []byte(`{"data":[
-		{"id":"a","context_length":128000,"max_output_tokens":4096},
+		{
+			"id":"a","display_name":"Model A","context_length":128000,"max_output_tokens":4096,
+			"reasoning_levels":["low","high"],
+			"modalities":{"input":["text","image"],"output":["text"]},
+			"supported_parameters":["tools"],
+			"pricing":{"prompt":"0.00000015","completion":"0.0000006"}
+		},
 		{"id":"b","top_provider":{"context_length":8000,"max_completion_tokens":2048}},
 		"legacy"
 	]}`)
@@ -198,6 +210,15 @@ func TestParseModelsAliases(t *testing.T) {
 	}
 	if models[0].MaxTokens != 4096 || models[0].ContextWindow != 128000 {
 		t.Fatalf("a = %+v", models[0])
+	}
+	if models[0].DisplayName != "Model A" || len(models[0].ReasoningLevels) != 2 {
+		t.Fatalf("a params = %+v", models[0])
+	}
+	if !models[0].SupportsTools || models[0].PriceInputPerMillion != 0.15 || models[0].PriceOutputPerMillion != 0.6 {
+		t.Fatalf("a metadata = %+v", models[0])
+	}
+	if len(models[0].InputModalities) != 2 || models[0].InputModalities[1] != "image" {
+		t.Fatalf("a modalities = %+v", models[0])
 	}
 	if models[1].MaxTokens != 2048 || models[1].ContextWindow != 8000 {
 		t.Fatalf("b = %+v", models[1])
@@ -226,7 +247,7 @@ func TestStreamChatCompletions(t *testing.T) {
 		API:       store.APIOpenAIChat,
 		Model:     "mock-mini",
 		Messages:  []store.ChatMessage{{Role: store.RoleUser, Content: "hi"}},
-		MaxTokens: 100,
+		OutputCap: 100,
 		Proxy:     store.Proxy{Mode: store.ProxyNone},
 	}, func(event Event) { events = append(events, event) })
 
@@ -271,7 +292,7 @@ func TestStreamAnthropicAddsVersionAndThinking(t *testing.T) {
 		API:       store.APIAnthropicMessage,
 		Model:     "claude",
 		Messages:  []store.ChatMessage{{Role: store.RoleUser, Content: "hi"}},
-		MaxTokens: 100,
+		OutputCap: 100,
 		Proxy:     store.Proxy{Mode: store.ProxyNone},
 	}, func(event Event) { kinds = append(kinds, event.Kind) })
 

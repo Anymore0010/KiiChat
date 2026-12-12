@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -80,14 +81,7 @@ func TestModelPickerBindsProviderAndModel(t *testing.T) {
 	a, tt := testApp(t, st)
 	_ = a
 
-	if err := tt.Click("选择模型与推理等级"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !tt.HasText("模型与推理等级") {
-		t.Fatalf("picker did not open: %q", tt.Texts())
-	}
-	if err := tt.Click("模型"); err != nil {
+	if err := tt.Click("选择模型"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -100,6 +94,97 @@ func TestModelPickerBindsProviderAndModel(t *testing.T) {
 	tt.Frame()
 	if session.Model != "mock-2" || session.ProviderID != provider.ID {
 		t.Fatalf("session binding = %+v", session)
+	}
+
+	if err := tt.Click("选择思考强度"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("思考强度：高"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if session.Reasoning != store.ReasoningHigh {
+		t.Fatalf("reasoning = %q", session.Reasoning)
+	}
+}
+
+func TestCloseSessionOffersUndo(t *testing.T) {
+	first := store.NewSession()
+	first.Title = "第一个"
+	second := store.NewSession()
+	second.Title = "第二个"
+	st := store.Default()
+	st.Providers = nil
+	st.SelectedProvider = ""
+	st.Sessions = []*store.Session{first, second}
+	a, tt := testApp(t, st)
+
+	if err := tt.Click("关闭会话：第一个"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.st.Sessions) != 1 || a.current.Peek() != second.ID {
+		t.Fatalf("close = %d sessions, current %q", len(a.st.Sessions), a.current.Peek())
+	}
+	if !tt.HasText("撤销") {
+		t.Fatalf("no undo toast: %q", tt.Texts())
+	}
+	if err := tt.Click("撤销"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.st.Sessions) != 2 || a.current.Peek() != first.ID {
+		t.Fatalf("undo = %d sessions, current %q", len(a.st.Sessions), a.current.Peek())
+	}
+}
+
+func TestCloseLastSessionUndoReplacesPlaceholder(t *testing.T) {
+	only := store.NewSession()
+	only.Title = "唯一会话"
+	st := store.Default()
+	st.Providers = nil
+	st.SelectedProvider = ""
+	st.Sessions = []*store.Session{only}
+	a, tt := testApp(t, st)
+
+	if err := tt.Click("关闭会话：唯一会话"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.st.Sessions) != 1 || a.st.Sessions[0].ID == only.ID {
+		t.Fatalf("placeholder = %+v", a.st.Sessions)
+	}
+	if err := tt.Click("撤销"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.st.Sessions) != 1 || a.st.Sessions[0].ID != only.ID || a.current.Peek() != only.ID {
+		t.Fatalf("undo = %+v current %q", a.st.Sessions, a.current.Peek())
+	}
+}
+
+func TestModelMetaShowsCatalogParameters(t *testing.T) {
+	model := store.ModelInfo{
+		ID:                    "group/model",
+		DisplayName:           "Model",
+		MaxTokens:             328000,
+		ContextWindow:         1048000,
+		ReasoningLevels:       []string{"low", "high"},
+		InputModalities:       []string{"text", "image"},
+		OutputModalities:      []string{"text"},
+		SupportsTools:         true,
+		PriceInputPerMillion:  0.15,
+		PriceOutputPerMillion: 0.6,
+	}
+	meta := modelMeta(model)
+	for _, want := range []string{"上下文 1.0M", "输出 328K", "思考 low/high", "模态 文/图 → 文", "工具"} {
+		if !strings.Contains(meta, want) {
+			t.Errorf("meta %q missing %q", meta, want)
+		}
+	}
+	if price := modelPriceLine(model); price != "输入 $0.15/M · 输出 $0.6/M" {
+		t.Errorf("price = %q", price)
 	}
 }
 

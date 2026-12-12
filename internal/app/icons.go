@@ -44,6 +44,7 @@ var (
 	iconGlobe        = loadIcon("globe")
 	iconPalette      = loadIcon("palette")
 	iconBot          = loadIcon("bot")
+	iconBrain        = loadIcon("brain")
 	iconCPU          = loadIcon("cpu")
 	iconMessage      = loadIcon("message-square")
 	iconSpinner      = loadIcon("loader-circle")

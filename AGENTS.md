@@ -66,6 +66,10 @@ scripts/                  Windows UIA / capture helpers
   theme button flips the appearance; settings selects the theme.
 - Session rows are `ui.For(a.sessions, key, row)`. Keys include the title so a
   rename remakes the capsule; selected style binds to `current`.
+- Each capsule is a Row with a Group, not a Button: hovering or focusing it
+  reveals a small × that closes the conversation immediately (`closeSession`)
+  and shows an undo toast. The context menu's 删除 still asks for confirmation;
+  close and delete are deliberately different weights.
 - The transcript is a `ui.ListState` equivalent here: `ui.List` keyed by message
   id, with `FollowEnd().FollowAnimation(ui.Smooth)`. The list must have a
   bounded parent (`Grow(1)`, `MinHeight(0)`), not a `ScrollView`.
@@ -96,9 +100,11 @@ scripts/                  Windows UIA / capture helpers
   Chat, top-level `instructions` for Responses, top-level `system` for
   Anthropic. Temperature is clamped to 1.0 for Anthropic and omitted when
   extended thinking is on.
-- Output budget: `max_tokens` for Chat (switch to `max_completion_tokens` for
-  `o1/o3/o4/gpt-5`), `max_output_tokens` for Responses, `max_tokens` for
-  Anthropic. Reasoning maps to `reasoning_effort`, `reasoning.effort`, or
+- There is no output-limit setting. Chat Completions and Responses send no
+  `max_tokens` / `max_output_tokens`; Messages requires `max_tokens`, so the
+  app uses the model's catalog output limit (`ModelInfo.MaxTokens`), falling
+  back to 8192, and raises it above the thinking budget when needed.
+  Reasoning maps to `reasoning_effort`, `reasoning.effort`, or
   `thinking.budget_tokens`.
 - SSE: data lines are accumulated until a blank line; `[DONE]`, shape-specific
   final events, nested `error.message`, and a 120 s idle timeout are handled.
@@ -120,6 +126,24 @@ scripts/                  Windows UIA / capture helpers
   concrete failure requires it.
 - Verify against the live Magpie gateway. There is no mock model API in the
   repo. Unit tests use `httptest` with synthetic SSE.
+
+### Model catalog and protocol detection
+
+- `ModelInfo` keeps the parameters the catalog reports: display name, context
+  window, output limit, reasoning levels, input/output modalities, tool
+  support, and input/output price per million tokens. The API parser fills
+  these from vendor aliases; the catalog dialog shows them in each row, and
+  they are saved with the kept model.
+- `api.Detect` probes a provider: `/models` with Bearer, then with Anthropic
+  headers; when both are possible it sends one minimal request to
+  `/chat/completions` (preferred) and `/responses`. A 4xx about the model or a
+  parameter still means the route exists; only 404/405 or an explicit
+  "not found" means it does not.
+- The editor's 「自动检测」 button runs detection and fills the format. It is
+  explicit rather than automatic on save, so a click does not spend model
+  calls without intent. 「获取模型」 remains a separate action.
+- The catalog has 全选 / 清空 and +/−; closing it without saving does not
+  change the provider's models.
 
 ### Themes
 
@@ -150,8 +174,9 @@ scripts/                  Windows UIA / capture helpers
   `Placeholder`, `OnSubmit`, `Password`, `OnTextKey`, `Lines`; `Label` and
   `Style` return `ui.Element`. Keep a typed pointer if you need to call
   `Focus`, or call `Label` after the typed options.
-- A `ui.Popover` panel is built each time it opens; root/sheet switching can use
-  `ui.Dynamic` on a page signal. The root sheet needs no back arrow.
+- A `ui.Popover` panel is built each time it opens. The model and thinking
+  popovers are separate anchored popovers with separate open signals; opening
+  one closes the other, and neither has a back sheet.
 - The title bar is `TitleBarHidden`; `c.TitleBar()` supplies the room the
   system controls take. The whole bar drags the window (`DragWindow`), while
   its buttons remain clickable.
@@ -179,8 +204,9 @@ scripts/                  Windows UIA / capture helpers
   184; content max 640; background dims.
 - Command palette: `ui.Dialog(paletteOpen, ...)`, 560 wide; search, sessions,
   actions; `⌘K`/`Ctrl+K`; open via search icon too.
-- Model picker: `ui.Popover` anchored to the composer pill, side top; root,
-  models sheet, effort sheet.
+- Model picker: `ui.Popover` anchored to the model pill, side top; it opens
+  the searchable model list directly. A second pill beside it opens the
+  thinking-effort popover, so model and effort are two separate choices.
 - Delete confirmation: `ui.AlertDialog` for sessions and providers.
 - Model catalog: a second `ui.Dialog` on top of settings; +/− rows, search,
   footer 取消 / 完成并保存.
@@ -216,8 +242,10 @@ MyGo has no headless frame test, but `ui.NewTester` runs the view without a
 window. Use both that and a live launch.
 
 1. **Tests.** `go test ./...` must pass. `internal/api` pins request shapes,
-   SSE parsing, proxy headers and model aliases. `internal/app` runs the view
-   and clicks through welcome, settings, model picker and theme switching.
+   SSE parsing, proxy headers, model aliases/parameters and the three
+   protocol-detection outcomes. `internal/app` runs the view and clicks through
+   welcome, settings, model picker, thinking-effort picker and theme switching.
+   The session close ×/undo and catalog row layout are verified with UIA.
 2. **Launch.** `go build -o kiichat-dev.exe .` then run with a **temporary
    APPDATA** for interactive tests:
    ```sh

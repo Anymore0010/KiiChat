@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,12 +41,14 @@ type Event struct {
 
 // ChatRequest is everything one completion needs.
 type ChatRequest struct {
-	BaseURL      string
-	APIKey       string
-	API          store.ApiFormat
-	Model        string
-	Messages     []store.ChatMessage
-	MaxTokens    uint32
+	BaseURL  string
+	APIKey   string
+	API      store.ApiFormat
+	Model    string
+	Messages []store.ChatMessage
+	// OutputCap is the Messages API's required max_tokens: the model's
+	// advertised output limit, or a fallback. Chat/Responses send no limit.
+	OutputCap    uint32
 	SystemPrompt string
 	Temperature  *float64
 	Reasoning    store.ReasoningEffort
@@ -118,22 +121,9 @@ func anthropicMessages(messages []store.ChatMessage) []map[string]any {
 	return out
 }
 
-// completionBudgetField is the field Chat Completions accepts for a model.
-// OpenAI's reasoning families reject max_tokens; the compatible ecosystem
-// still uses it, so only those families switch.
-func completionBudgetField(model string) string {
-	id := model
-	if i := strings.LastIndexByte(id, '/'); i >= 0 {
-		id = id[i+1:]
-	}
-	id = strings.ToLower(id)
-	for _, family := range []string{"o1", "o3", "o4", "gpt-5"} {
-		if id == family || strings.HasPrefix(id, family+"-") || strings.HasPrefix(id, family+".") {
-			return "max_completion_tokens"
-		}
-	}
-	return "max_tokens"
-}
+// anthropicFallbackCap is the required max_tokens for Messages when the
+// catalog does not advertise one.
+const anthropicFallbackCap uint32 = 8192
 
 // buildRequest maps one conversation onto a shape. It is pure so tests can
 // pin every field that a vendor is picky about.
@@ -147,7 +137,7 @@ func buildRequest(req ChatRequest) (string, map[string]any) {
 	}
 	switch req.API {
 	case store.APIOpenAIResponses:
-		body["max_output_tokens"] = req.MaxTokens
+		// The output limit is the model's own; do not pin one here.
 		body["input"] = responsesInput(req.Messages)
 		if system != "" {
 			body["instructions"] = system
@@ -157,7 +147,13 @@ func buildRequest(req ChatRequest) (string, map[string]any) {
 		}
 		endpoint = "responses"
 	case store.APIAnthropicMessage:
-		body["max_tokens"] = req.MaxTokens
+		// Messages requires a cap. Use the catalog's output limit when it
+		// has one; extended thinking must still fit under it.
+		capTokens := req.OutputCap
+		if capTokens == 0 {
+			capTokens = anthropicFallbackCap
+		}
+		body["max_tokens"] = capTokens
 		body["messages"] = anthropicMessages(req.Messages)
 		if system != "" {
 			body["system"] = system
@@ -165,7 +161,7 @@ func buildRequest(req ChatRequest) (string, map[string]any) {
 		if req.Reasoning.Valid() {
 			budget := req.Reasoning.ThinkingBudget()
 			body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": budget}
-			if wanted := budget + 1024; wanted > req.MaxTokens {
+			if wanted := budget + 1024; wanted > capTokens {
 				body["max_tokens"] = wanted
 			}
 		}
@@ -180,7 +176,6 @@ func buildRequest(req ChatRequest) (string, map[string]any) {
 		}
 		conversation = append(conversation, chatMessages(req.Messages)...)
 		body["messages"] = conversation
-		body[completionBudgetField(req.Model)] = req.MaxTokens
 		if req.Reasoning.Valid() {
 			body["reasoning_effort"] = string(req.Reasoning)
 		}
@@ -330,13 +325,30 @@ func parseModels(body []byte) ([]store.ModelInfo, error) {
 			continue
 		}
 		var raw struct {
-			ID                  string `json:"id"`
-			MaxTokens           uint32 `json:"max_tokens"`
-			MaxCompletionTokens uint32 `json:"max_completion_tokens"`
-			MaxOutputTokens     uint32 `json:"max_output_tokens"`
-			ContextLength       uint32 `json:"context_length"`
-			ContextWindow       uint32 `json:"context_window"`
-			TopProvider         struct {
+			ID                       string   `json:"id"`
+			DisplayName              string   `json:"display_name"`
+			MaxTokens                uint32   `json:"max_tokens"`
+			MaxCompletionTokens      uint32   `json:"max_completion_tokens"`
+			MaxOutputTokens          uint32   `json:"max_output_tokens"`
+			ContextLength            uint32   `json:"context_length"`
+			ContextWindow            uint32   `json:"context_window"`
+			ReasoningLevels          []string `json:"reasoning_levels"`
+			SupportedReasoningLevels []struct {
+				Effort string `json:"effort"`
+			} `json:"supported_reasoning_levels"`
+			InputModalities  []string `json:"input_modalities"`
+			OutputModalities []string `json:"output_modalities"`
+			Modalities       struct {
+				Input  []string `json:"input"`
+				Output []string `json:"output"`
+			} `json:"modalities"`
+			SupportedParameters []string `json:"supported_parameters"`
+			ToolCall            bool     `json:"tool_call"`
+			Pricing             struct {
+				Prompt     any `json:"prompt"`
+				Completion any `json:"completion"`
+			} `json:"pricing"`
+			TopProvider struct {
 				MaxCompletionTokens uint32 `json:"max_completion_tokens"`
 				ContextLength       uint32 `json:"context_length"`
 			} `json:"top_provider"`
@@ -344,10 +356,33 @@ func parseModels(body []byte) ([]store.ModelInfo, error) {
 		if err := json.Unmarshal(trimmed, &raw); err != nil || raw.ID == "" {
 			continue
 		}
+		reasoning := raw.ReasoningLevels
+		if len(reasoning) == 0 {
+			for _, level := range raw.SupportedReasoningLevels {
+				if level.Effort != "" {
+					reasoning = append(reasoning, level.Effort)
+				}
+			}
+		}
+		input := raw.InputModalities
+		output := raw.OutputModalities
+		if len(input) == 0 {
+			input = raw.Modalities.Input
+		}
+		if len(output) == 0 {
+			output = raw.Modalities.Output
+		}
 		models = append(models, store.ModelInfo{
-			ID:            raw.ID,
-			MaxTokens:     firstNonZero(raw.MaxTokens, raw.MaxOutputTokens, raw.MaxCompletionTokens, raw.TopProvider.MaxCompletionTokens),
-			ContextWindow: firstNonZero(raw.ContextLength, raw.ContextWindow, raw.TopProvider.ContextLength),
+			ID:                    raw.ID,
+			DisplayName:           raw.DisplayName,
+			MaxTokens:             firstNonZero(raw.MaxTokens, raw.MaxOutputTokens, raw.MaxCompletionTokens, raw.TopProvider.MaxCompletionTokens),
+			ContextWindow:         firstNonZero(raw.ContextLength, raw.ContextWindow, raw.TopProvider.ContextLength),
+			ReasoningLevels:       reasoning,
+			InputModalities:       input,
+			OutputModalities:      output,
+			SupportsTools:         raw.ToolCall || containsString(raw.SupportedParameters, "tools"),
+			PriceInputPerMillion:  perMillion(raw.Pricing.Prompt),
+			PriceOutputPerMillion: perMillion(raw.Pricing.Completion),
 		})
 	}
 	return models, nil
@@ -360,6 +395,34 @@ func firstNonZero(values ...uint32) uint32 {
 		}
 	}
 	return 0
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+// perMillion turns a per-token price (string or number) into a price per
+// million tokens, the unit the catalog shows.
+func perMillion(value any) float64 {
+	var number float64
+	switch v := value.(type) {
+	case float64:
+		number = v
+	case string:
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		if err != nil {
+			return 0
+		}
+		number = parsed
+	default:
+		return 0
+	}
+	return number * 1_000_000
 }
 
 // DeltaText is the content a stream event carries, per shape.

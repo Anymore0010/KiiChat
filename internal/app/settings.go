@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -326,7 +327,7 @@ func (a *App) providerEditor() {
 
 		fieldRow("接口格式", func() {
 			ui.Column().Style(s.Gap(4)).Children(func() {
-				ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
 					for _, format := range store.APIFormats {
 						format := format
 						selected := func() bool {
@@ -348,9 +349,27 @@ func (a *App) providerEditor() {
 							ui.Text(format.Label()).Style(s.NoWrap(true))
 						})
 					}
+					ui.Button("").Style(
+						s.Height(28), s.Padding(0, 10), s.Gap(4), s.Radius(7), s.FontSize(11),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Background),
+						s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.SurfaceHover)),
+					).Label("自动检测协议").Tooltip("读取模型列表并探测接口格式").
+						Disabled(func() bool { return a.epDetecting.Get() || a.epFetching.Get() }).
+						OnClick(a.detectProtocol).Children(func() {
+						ui.Icon(iconServer).Style(s.Width(12), s.Height(12))
+						ui.Text(func() string {
+							if a.epDetecting.Get() {
+								return "检测中…"
+							}
+							return "自动检测"
+						}).Style(s.NoWrap(true))
+					})
 				})
 				ui.Text(func() string {
-					return store.ApiFormat(a.epAPI.Get()).Description()
+					if a.epDetecting.Get() {
+						return "正在读取模型列表并探测接口格式…"
+					}
+					return store.ApiFormat(a.epAPI.Get()).Description() + "　不知道选哪个？可点「自动检测」。"
 				}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
 		})
@@ -385,19 +404,11 @@ func (a *App) providerEditor() {
 				})
 			})
 		})
-		fieldRow("默认输出上限", func() {
-			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.TextInput(a.epMax).Placeholder("8192").Label("默认输出上限").Style(s.Width(160), s.Height(32), s.Radius(8))
-				ui.Text("模型未单独设置时使用。各模型的独立上限在获取结果里显示。").Style(
-					s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-			})
-		})
-
 		ui.Row().Style(s.Gap(8), s.Wrap(true), s.Align(s.Center)).Children(func() {
 			ui.Button("").Style(
 				s.Height(30), s.Padding(0, 12), s.Gap(5), s.Radius(7), s.FontSize(12),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Background),
-			).Label("获取模型").Disabled(func() bool { return a.epFetching.Get() }).OnClick(a.fetchModels).Children(func() {
+			).Label("获取模型").Disabled(func() bool { return a.epFetching.Get() || a.epDetecting.Get() }).OnClick(a.fetchModels).Children(func() {
 				ui.Icon(iconRetry).Style(s.Width(13), s.Height(13))
 				ui.Text(func() string {
 					if a.epFetching.Get() {
@@ -446,7 +457,6 @@ func (a *App) loadProvider(provider *store.Provider) {
 		a.epName.Set("")
 		a.epBase.Set("")
 		a.epKey.Set("")
-		a.epMax.Set("8192")
 		a.epAPI.Set(string(store.APIOpenAIChat))
 		a.epStatus.Set("")
 		a.epModels.Set([]store.ModelInfo{})
@@ -455,11 +465,6 @@ func (a *App) loadProvider(provider *store.Provider) {
 		a.epName.Set(provider.Name)
 		a.epBase.Set(provider.BaseURL)
 		a.epKey.Set(provider.APIKeyPlain())
-		max := provider.MaxTokens
-		if max == 0 {
-			max = store.DefaultMaxTokens
-		}
-		a.epMax.Set(fmt.Sprintf("%d", max))
 		a.epAPI.Set(string(provider.API))
 		a.epStatus.Set("")
 		a.epModels.Set(append([]store.ModelInfo(nil), provider.Models...))
@@ -467,6 +472,7 @@ func (a *App) loadProvider(provider *store.Provider) {
 	a.epSelected.Set(a.epID)
 	a.showKey.Set(false)
 	a.epFetching.Set(false)
+	a.epDetecting.Set(false)
 }
 
 func (a *App) selectProvider(id string) {
@@ -490,16 +496,6 @@ func (a *App) saveProvider() bool {
 	if name == "" {
 		name = hostOf(base)
 	}
-	maxTokens := uint32(store.DefaultMaxTokens)
-	if raw := strings.TrimSpace(a.epMax.Peek()); raw != "" {
-		var parsed uint32
-		if _, err := fmt.Sscanf(raw, "%d", &parsed); err == nil && parsed > 0 {
-			if parsed > 2_000_000 {
-				parsed = 2_000_000
-			}
-			maxTokens = parsed
-		}
-	}
 	apiFormat := store.ApiFormat(a.epAPI.Peek())
 	if !apiFormat.Valid() {
 		apiFormat = store.APIOpenAIChat
@@ -512,7 +508,6 @@ func (a *App) saveProvider() bool {
 		provider := store.NewProvider(name, base)
 		provider.SetAPIKey(key)
 		provider.API = apiFormat
-		provider.MaxTokens = maxTokens
 		provider.Models = models
 		a.st.Providers = append(a.st.Providers, provider)
 		a.epID = provider.ID
@@ -525,7 +520,6 @@ func (a *App) saveProvider() bool {
 		provider.BaseURL = base
 		provider.SetAPIKey(key)
 		provider.API = apiFormat
-		provider.MaxTokens = maxTokens
 		provider.Models = models
 	}
 	a.epSelected.Set(a.epID)
@@ -582,8 +576,36 @@ func hostOf(base string) string {
 
 // --------------------------------------------------------- model catalog
 
+func (a *App) detectProtocol() {
+	if a.epDetecting.Peek() || a.epFetching.Peek() {
+		return
+	}
+	base := strings.TrimSpace(a.epBase.Peek())
+	if base == "" {
+		a.epStatus.Set("先填写 Base URL。")
+		return
+	}
+	key := strings.TrimSpace(a.epKey.Peek())
+	a.epDetecting.Set(true)
+	a.epStatus.Set("正在检测接口协议…")
+	go func() {
+		detection, err := api.Detect(context.Background(), base, key, a.st.Proxy)
+		a.c.Post(func() { a.applyDetection(detection, err) })
+	}()
+}
+
+func (a *App) applyDetection(detection api.Detection, err error) {
+	a.epDetecting.Set(false)
+	if err != nil {
+		a.epStatus.Set("检测失败：" + err.Error())
+		return
+	}
+	a.epAPI.Set(string(detection.API))
+	a.epStatus.Set(fmt.Sprintf("检测为 %s，发现 %d 个模型（%s）。", detection.API.Label(), len(detection.Models), detection.Note))
+}
+
 func (a *App) fetchModels() {
-	if a.epFetching.Peek() {
+	if a.epFetching.Peek() || a.epDetecting.Peek() {
 		return
 	}
 	base := strings.TrimSpace(a.epBase.Peek())
@@ -607,7 +629,7 @@ func (a *App) fetchModels() {
 func (a *App) applyFetched(models []store.ModelInfo, err error) {
 	a.epFetching.Set(false)
 	if err != nil {
-		a.epStatus.Set("获取失败：" + err.Error())
+		a.epStatus.Set("获取失败：" + err.Error() + "。可点「自动检测」确认接口格式。")
 		return
 	}
 	saved := a.epModels.Peek()
@@ -619,11 +641,32 @@ func (a *App) applyFetched(models []store.ModelInfo, err error) {
 	seen := map[string]bool{}
 	for _, model := range models {
 		if old, ok := savedByID[model.ID]; ok {
+			if model.DisplayName == "" {
+				model.DisplayName = old.DisplayName
+			}
 			if model.MaxTokens == 0 {
 				model.MaxTokens = old.MaxTokens
 			}
 			if model.ContextWindow == 0 {
 				model.ContextWindow = old.ContextWindow
+			}
+			if len(model.ReasoningLevels) == 0 {
+				model.ReasoningLevels = old.ReasoningLevels
+			}
+			if len(model.InputModalities) == 0 {
+				model.InputModalities = old.InputModalities
+			}
+			if len(model.OutputModalities) == 0 {
+				model.OutputModalities = old.OutputModalities
+			}
+			if !model.SupportsTools {
+				model.SupportsTools = old.SupportsTools
+			}
+			if model.PriceInputPerMillion == 0 {
+				model.PriceInputPerMillion = old.PriceInputPerMillion
+			}
+			if model.PriceOutputPerMillion == 0 {
+				model.PriceOutputPerMillion = old.PriceOutputPerMillion
 			}
 		}
 		merged = append(merged, model)
@@ -687,11 +730,105 @@ func (a *App) catalogRows() []store.ModelInfo {
 	query := strings.ToLower(strings.TrimSpace(a.catQuery.Get()))
 	out := []store.ModelInfo{}
 	for _, model := range a.catModels.Get() {
-		if query == "" || strings.Contains(strings.ToLower(model.ID), query) {
+		haystack := strings.ToLower(model.ID + " " + model.DisplayName)
+		if query == "" || strings.Contains(haystack, query) {
 			out = append(out, model)
 		}
 	}
 	return out
+}
+
+func (a *App) catalogPickAll() {
+	ids := make([]string, 0, len(a.catModels.Peek()))
+	for _, model := range a.catalogRows() {
+		ids = append(ids, model.ID)
+	}
+	a.catPicked.Set(ids)
+	a.epStatus.Set(fmt.Sprintf("已保留 %d / %d 个模型，关闭面板自动保存。", len(ids), len(a.catModels.Peek())))
+}
+
+func (a *App) catalogClear() {
+	a.catPicked.Set([]string{})
+	a.epStatus.Set(fmt.Sprintf("已保留 0 / %d 个模型，关闭面板自动保存。", len(a.catModels.Peek())))
+}
+
+// modelMeta is the one-line parameter summary a catalog row shows.
+func modelMeta(model store.ModelInfo) string {
+	parts := []string{}
+	if model.ContextWindow > 0 {
+		parts = append(parts, "上下文 "+formatTokens(model.ContextWindow))
+	}
+	if model.MaxTokens > 0 {
+		parts = append(parts, "输出 "+formatTokens(model.MaxTokens))
+	}
+	if len(model.ReasoningLevels) > 0 {
+		parts = append(parts, "思考 "+strings.Join(model.ReasoningLevels, "/"))
+	}
+	if len(model.InputModalities) > 0 || len(model.OutputModalities) > 0 {
+		parts = append(parts, "模态 "+modalityList(model.InputModalities)+" → "+modalityList(model.OutputModalities))
+	}
+	if model.SupportsTools {
+		parts = append(parts, "工具")
+	}
+	if len(parts) == 0 {
+		return "接口未提供更多参数"
+	}
+	return strings.Join(parts, " · ")
+}
+
+func modelPriceLine(model store.ModelInfo) string {
+	if model.PriceInputPerMillion == 0 && model.PriceOutputPerMillion == 0 {
+		return ""
+	}
+	parts := []string{}
+	if model.PriceInputPerMillion > 0 {
+		parts = append(parts, "输入 "+formatPrice(model.PriceInputPerMillion)+"/M")
+	}
+	if model.PriceOutputPerMillion > 0 {
+		parts = append(parts, "输出 "+formatPrice(model.PriceOutputPerMillion)+"/M")
+	}
+	return strings.Join(parts, " · ")
+}
+
+func formatTokens(n uint32) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+	case n >= 1_000:
+		return fmt.Sprintf("%.0fK", float64(n)/1_000)
+	default:
+		return fmt.Sprintf("%d", n)
+	}
+}
+
+func formatPrice(v float64) string {
+	s := strconv.FormatFloat(v, 'f', 2, 64)
+	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	return "$" + s
+}
+
+func modalityList(values []string) string {
+	if len(values) == 0 {
+		return "—"
+	}
+	names := make([]string, 0, len(values))
+	for _, value := range values {
+		switch strings.ToLower(value) {
+		case "text":
+			names = append(names, "文")
+		case "image":
+			names = append(names, "图")
+		case "audio":
+			names = append(names, "音")
+		case "video":
+			names = append(names, "视频")
+		case "file":
+			names = append(names, "文件")
+		default:
+			names = append(names, value)
+		}
+	}
+	return strings.Join(names, "/")
 }
 
 func (a *App) catalogDialog() {
@@ -711,29 +848,39 @@ func (a *App) catalogDialog() {
 			ui.Text("选择模型").Style(s.FontSize(15), s.FontWeight(s.Semibold), s.Grow(1))
 			a.iconButton("关闭", iconX, func() { a.catOpen.Set(false) })
 		})
-		ui.Text("用 + / − 加入或移除，完成后写入供应商。").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		ui.TextInput(a.catQuery).Placeholder("搜索模型，例如 deepseek").Label("搜索模型").Style(s.Height(32), s.Radius(8))
-		ui.ScrollView().Style(s.MaxHeight(380), s.MinHeight(0)).Children(func() {
+		ui.Text("用 + / − 加入或移除；每个模型下方显示它在接口里报告的能力与价格。").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.TextInput(a.catQuery).Placeholder("搜索模型，例如 deepseek").Label("搜索模型").Style(s.Grow(1), s.Height(32), s.Radius(8))
+			ghostButton("全选", a.catalogPickAll)
+			ghostButton("清空", a.catalogClear)
+		})
+		ui.ScrollView().Style(s.MaxHeight(400), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Gap(1)).Children(func() {
+				ui.Show(func() bool { return len(a.catalogRows()) == 0 }, func() {
+					ui.Text("没有匹配的模型。").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(8, 6))
+				})
 				ui.For(a.catalogRows, func(model store.ModelInfo) string { return model.ID }, func(model store.ModelInfo) {
 					kept := func() bool { return a.isPicked(model.ID) }
-					meta := "—"
-					parts := []string{}
-					if model.ContextWindow > 0 {
-						parts = append(parts, fmt.Sprintf("上下文 %d", model.ContextWindow))
-					}
-					if model.MaxTokens > 0 {
-						parts = append(parts, fmt.Sprintf("输出 %d", model.MaxTokens))
-					}
-					if len(parts) > 0 {
-						meta = strings.Join(parts, " · ")
+					display := model.DisplayName
+					if display == "" {
+						display = model.ID
 					}
 					ui.Row().Style(
-						s.Gap(8), s.Padding(7, 8), s.Radius(7),
+						s.Gap(10), s.Padding(8, 9), s.Radius(7), s.Align(s.Start),
 						s.When(kept, s.Background(s.Palette.SurfaceHover)),
 					).Children(func() {
-						ui.Text(model.ID).Style(s.FontSize(13), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-						ui.Text(meta).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MaxWidth(220))
+						ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+							ui.Row().Style(s.Gap(6), s.Align(s.Baseline)).Children(func() {
+								ui.Text(display).Style(s.FontSize(13), s.SingleLine(true))
+								ui.Show(func() bool { return display != model.ID }, func() {
+									ui.Text(model.ID).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+								})
+							})
+							ui.Text(modelMeta(model)).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+							ui.Show(func() bool { return modelPriceLine(model) != "" }, func() {
+								ui.Text(modelPriceLine(model)).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+							})
+						})
 						ui.Show(kept, func() {
 							a.iconButton("移除模型 "+model.ID, iconMinus, func() { a.togglePicked(model.ID) })
 						}, func() {

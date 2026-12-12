@@ -25,7 +25,7 @@ Quality bar: someone opens it, types, reads an answer, and never notices the chr
 │                                                        │
 │        ┌──────────────────────────────┐                │
 │        │ 写点什么…                    │                │  composer dock
-│        │ model · effort      hint  ↑  │                │
+│        │ model   think       hint  ↑  │                │
 │        └──────────────────────────────┘                │
 └────────────────────────────────────────────────────────┘
 ```
@@ -33,9 +33,9 @@ Quality bar: someone opens it, types, reads an answer, and never notices the chr
 - **Single column.** No persistent sidebar. The reading column is at most 720 DIP and centered; the rest is margin.
 - **Session deck.** Recent conversations as horizontal capsules above the reading column. The active one has a small ink dot and a stronger border; new conversation is a dashed capsule at the end. Horizontal overflow scrolls, scrollbar hidden.
 - **Command palette.** `⌘K` / `Ctrl+K` or the search icon opens a centered 560 DIP palette: a search field, filtered conversations, then actions (新对话 / 打开设置 / 切换明暗).
-- **Composer dock.** A floating 720 DIP card at the foot of the column. The model pill sits at the bottom-left, the hint and send/stop circle at the bottom-right.
+- **Composer dock.** A floating 720 DIP card at the foot of the column. Two quiet pills sit at the bottom-left — the model, and the thinking intensity; the hint and send/stop circle sit at the bottom-right.
 - **Settings sheet.** A 920×660 dialog over a dimmed backdrop: title row, 184 DIP index on the left, scrolling content on the right. No settings page in the main column.
-- **Model popover.** Anchored above the model pill: root sheet (模型 / 推理等级), then a model list with search, or four effort rows. It floats; it never reflows the transcript.
+- **Two popovers.** The model pill opens a searchable model list; the thinking pill opens four effort rows. They are siblings, so choosing a model never looks like choosing how hard it thinks.
 
 ## 4. Visual foundations
 
@@ -106,8 +106,8 @@ System UI stack; no bundled fonts. One family for UI and body.
 - Idle: transparent, muted ink; hover: `SurfaceHover`.
 - Active: `Surface` fill, `BorderStrong` outline, ink text, 5px accent dot before the title.
 - New: dashed `BorderStrong`, plus icon, “新对话”.
+- Hover/focus reveals a small × at the end. It closes the conversation immediately and offers 撤销 in a toast; the context menu's 删除 stays a confirmed, permanent delete. Close and delete are different weights.
 - Right-click: 重命名 / 删除. Rename replaces the capsule with a compact field and check/x.
-- Delete uses an alert dialog; no inline confirm bar.
 
 ### User turn
 
@@ -129,15 +129,19 @@ System UI stack; no bundled fonts. One family for UI and body.
 
 - A 720 max card: `Surface`, 1px `Border`, 14 radius, 14 padding, soft shadow, `FocusWithin` border becomes `BorderStrong`.
 - Borderless multiline field, 1–8 lines, placeholder “写点什么…”.
-- Bottom row: model pill (model + effort, 12px, chevron) on the left; hint “Enter 发送 · Shift+Enter 换行” and a 30px accent circle on the right. While streaming, the circle becomes stop and the hint says “生成中…”.
-- The pill opens the model popover; the popover never changes layout.
+- Bottom row: model pill and thinking pill (12px, chevron) on the left; hint “Enter 发送 · Shift+Enter 换行” and a 30px accent circle on the right. While streaming, the circle becomes stop and the hint says “生成中…”.
+- The model pill opens the model list; the thinking pill (brain glyph + “思考 中” / “思考 默认”) opens the effort list. Opening one closes the other, and neither reflows the transcript.
 
 ### Model popover
 
-- 360 wide, 8 padding, `Surface`, `BorderStrong`, 12 radius.
-- Root: 模型 and 推理等级 rows; current values muted on the right.
-- Model sheet: search field; 7/8 rows with model id, provider name, accent dot for current; footer count and “选择第一个”.
-- Effort sheet: 默认 / 低 / 中 / 高, each with a one-line description; current marked with a dot.
+- 380 wide, 8 padding, `Surface`, `BorderStrong`, 12 radius.
+- Search field, then rows with the catalog's display name (or id), the id in 10px muted when it differs, and the provider on the right; a dot marks the current choice. Footer count and “选择第一个”.
+- No root sheet: the model list is the first thing shown, because thinking now has its own pill.
+
+### Thinking popover
+
+- 280 wide, same surface treatment. Header “思考强度”, then 默认 / 低 / 中 / 高 with one-line descriptions; the current choice has a dot.
+- Choosing a level binds it to the session and closes the popover; the pill reads “思考 默认” or “思考 高”.
 
 ### Command palette
 
@@ -153,7 +157,8 @@ System UI stack; no bundled fonts. One family for UI and body.
 - Index 184: 外观 / 对话 / 网络 / 模型, 7/9 rows, accent text on the active one.
 - Content: 19px section title, 12px description, 24/28 padding, scrolling.
 - Sections are separated by hairlines, not nested cards. The provider editor is one `Surface` block with fields; provider selection is a row of chips above it.
-- The model catalog is a second dialog on top: 600 wide, search, +/− rows, footer 已保留 N / M and 取消 / 完成并保存.
+- The provider editor's format row has the three formats plus 「自动检测」; there is no output-limit field. The detection status line explains what was found.
+- The model catalog is a second dialog on top: 600 wide, search and 全选/清空, then rows with the display name, id, context/output limits, thinking levels, modalities, tools and price; footer 已保留 N / M and 取消 / 完成并保存.
 
 ### Empty conversation
 
@@ -173,7 +178,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 ## 7. Voice
 
 - Technical, calm, Chinese UI. Short clauses; verbs first.
-- Uses: 「新建对话」「获取模型」「推理等级」「已停止生成」「重试」「复制」「分支」.
+- Uses: 「新建对话」「获取模型」「自动检测」「思考强度」「已停止生成」「重试」「复制」「分支」.
 - Refuses: 「开启智能之旅」「赋能」「无缝体验」「您的专属 AI 伙伴」.
 - Empty states teach the next action, not the brand.
 
@@ -184,6 +189,8 @@ System UI stack; no bundled fonts. One family for UI and body.
 - **Theme persistence:** `Store.Theme` is the theme name, `Store.Dark` the appearance. Old `"theme": "light" | "dark"` values migrate to paper + dark.
 - **Markdown** uses palette tokens for code background/border, so code blocks follow themes too.
 - **One visual move per component.** The user note has the accent rule; the composer has the shadow; the settings sheet has the index. Do not repeat all three everywhere.
+- **No output-limit field.** Chat Completions and Responses leave the budget to the model; Anthropic's required `max_tokens` comes from the catalog's output capability. A model's output limit is a property shown in its row, not a setting the user maintains per provider.
+- **Close is lighter than delete.** Hover × closes with an undo toast; the context menu's delete still confirms. Never make the two feel the same.
 - **Reading width is a contract.** 720 DIP; do not let settings or provider tables widen it.
 - **Hairline over shadow.** Cards are `Surface` + `Border`; the composer is the only lifted surface.
 

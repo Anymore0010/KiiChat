@@ -164,15 +164,24 @@ func (r ReasoningEffort) ThinkingBudget() uint32 {
 	return 0
 }
 
-// ModelInfo is one model a provider offers, with optional catalog limits.
+// ModelInfo is one model a provider offers, with the catalog parameters the
+// app can show: display name, limits, reasoning levels, modalities, tool
+// support and price.
 type ModelInfo struct {
-	ID            string `json:"id"`
-	MaxTokens     uint32 `json:"max_tokens,omitempty"`
-	ContextWindow uint32 `json:"context_window,omitempty"`
+	ID                    string   `json:"id"`
+	DisplayName           string   `json:"display_name,omitempty"`
+	MaxTokens             uint32   `json:"max_tokens,omitempty"`
+	ContextWindow         uint32   `json:"context_window,omitempty"`
+	ReasoningLevels       []string `json:"reasoning_levels,omitempty"`
+	InputModalities       []string `json:"input_modalities,omitempty"`
+	OutputModalities      []string `json:"output_modalities,omitempty"`
+	SupportsTools         bool     `json:"supports_tools,omitempty"`
+	PriceInputPerMillion  float64  `json:"price_input_per_million,omitempty"`
+	PriceOutputPerMillion float64  `json:"price_output_per_million,omitempty"`
 }
 
 // UnmarshalJSON accepts both the old bare id and the richer object, including
-// the aliases vendors use for the two limits.
+// the aliases vendors use for the limits.
 func (m *ModelInfo) UnmarshalJSON(data []byte) error {
 	if string(data) == "null" {
 		return nil
@@ -186,19 +195,33 @@ func (m *ModelInfo) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	var raw struct {
-		ID                  string `json:"id"`
-		MaxTokens           uint32 `json:"max_tokens"`
-		MaxCompletionTokens uint32 `json:"max_completion_tokens"`
-		MaxOutputTokens     uint32 `json:"max_output_tokens"`
-		ContextWindow       uint32 `json:"context_window"`
-		ContextLength       uint32 `json:"context_length"`
+		ID                    string   `json:"id"`
+		DisplayName           string   `json:"display_name"`
+		MaxTokens             uint32   `json:"max_tokens"`
+		MaxCompletionTokens   uint32   `json:"max_completion_tokens"`
+		MaxOutputTokens       uint32   `json:"max_output_tokens"`
+		ContextWindow         uint32   `json:"context_window"`
+		ContextLength         uint32   `json:"context_length"`
+		ReasoningLevels       []string `json:"reasoning_levels"`
+		InputModalities       []string `json:"input_modalities"`
+		OutputModalities      []string `json:"output_modalities"`
+		SupportsTools         bool     `json:"supports_tools"`
+		PriceInputPerMillion  float64  `json:"price_input_per_million"`
+		PriceOutputPerMillion float64  `json:"price_output_per_million"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 	m.ID = raw.ID
+	m.DisplayName = raw.DisplayName
 	m.MaxTokens = firstNonZero(raw.MaxTokens, raw.MaxCompletionTokens, raw.MaxOutputTokens)
 	m.ContextWindow = firstNonZero(raw.ContextWindow, raw.ContextLength)
+	m.ReasoningLevels = raw.ReasoningLevels
+	m.InputModalities = raw.InputModalities
+	m.OutputModalities = raw.OutputModalities
+	m.SupportsTools = raw.SupportsTools
+	m.PriceInputPerMillion = raw.PriceInputPerMillion
+	m.PriceOutputPerMillion = raw.PriceOutputPerMillion
 	return nil
 }
 
@@ -213,26 +236,21 @@ func firstNonZero(values ...uint32) uint32 {
 
 // Provider is one OpenAI-compatible endpoint.
 type Provider struct {
-	ID        string      `json:"id"`
-	Name      string      `json:"name"`
-	BaseURL   string      `json:"base_url"`
-	APIKey    string      `json:"api_key"`
-	Models    []ModelInfo `json:"models"`
-	API       ApiFormat   `json:"api"`
-	MaxTokens uint32      `json:"max_tokens"`
+	ID      string      `json:"id"`
+	Name    string      `json:"name"`
+	BaseURL string      `json:"base_url"`
+	APIKey  string      `json:"api_key"`
+	Models  []ModelInfo `json:"models"`
+	API     ApiFormat   `json:"api"`
 }
-
-// DefaultMaxTokens is the fallback completion budget.
-const DefaultMaxTokens = 8192
 
 // NewProvider makes an empty provider with the Chat Completions default.
 func NewProvider(name, baseURL string) *Provider {
 	return &Provider{
-		ID:        NewID(),
-		Name:      name,
-		BaseURL:   baseURL,
-		API:       APIOpenAIChat,
-		MaxTokens: DefaultMaxTokens,
+		ID:      NewID(),
+		Name:    name,
+		BaseURL: baseURL,
+		API:     APIOpenAIChat,
 	}
 }
 
@@ -252,17 +270,14 @@ func (p *Provider) HasModel(id string) bool {
 	return false
 }
 
-// MaxTokensFor is the model's own budget, else the provider fallback.
-func (p *Provider) MaxTokensFor(modelID string) uint32 {
-	for _, m := range p.Models {
-		if m.ID == modelID && m.MaxTokens != 0 {
-			return m.MaxTokens
+// ModelByID returns the catalog entry for a model, or nil.
+func (p *Provider) ModelByID(id string) *ModelInfo {
+	for i := range p.Models {
+		if p.Models[i].ID == id {
+			return &p.Models[i]
 		}
 	}
-	if p.MaxTokens == 0 {
-		return DefaultMaxTokens
-	}
-	return p.MaxTokens
+	return nil
 }
 
 // Session is one conversation.
@@ -372,13 +387,21 @@ const (
 // NewMagpie returns the provider a fresh install starts with.
 func NewMagpie() *Provider {
 	return &Provider{
-		ID:        MagpieProviderID,
-		Name:      MagpieName,
-		BaseURL:   MagpieBaseURL,
-		APIKey:    MagpieAPIKey,
-		Models:    []ModelInfo{{ID: MagpieModel, ContextWindow: 1048000}},
-		API:       APIOpenAIChat,
-		MaxTokens: DefaultMaxTokens,
+		ID:      MagpieProviderID,
+		Name:    MagpieName,
+		BaseURL: MagpieBaseURL,
+		APIKey:  MagpieAPIKey,
+		Models: []ModelInfo{{
+			ID:               MagpieModel,
+			DisplayName:      "DeepSeek Flash",
+			MaxTokens:        328000,
+			ContextWindow:    1048000,
+			ReasoningLevels:  []string{"low", "high", "max"},
+			InputModalities:  []string{"text", "image"},
+			OutputModalities: []string{"text"},
+			SupportsTools:    true,
+		}},
+		API: APIOpenAIChat,
 	}
 }
 
@@ -598,9 +621,6 @@ func (s *Store) normalize() {
 		}
 		if !p.API.Valid() {
 			p.API = APIOpenAIChat
-		}
-		if p.MaxTokens == 0 {
-			p.MaxTokens = DefaultMaxTokens
 		}
 		if p.Models == nil {
 			p.Models = []ModelInfo{}
