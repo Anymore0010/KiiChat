@@ -29,11 +29,11 @@ func main() {
 		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:         "KiiChat",
-			Width:         980,
-			Height:        760,
-			MinWidth:      640,
-			MinHeight:     520,
-			StateKey:      "main",
+			Width:         1180,
+			Height:        800,
+			MinWidth:      900,
+			MinHeight:     600,
+			StateKey:      "main-sidebar",
 			TitleBarStyle: titleBar,
 			Content:       ui.View(kiichat.View),
 		})

@@ -282,8 +282,11 @@ func (p *Provider) ModelByID(id string) *ModelInfo {
 
 // Session is one conversation.
 type Session struct {
-	ID         string          `json:"id"`
-	Title      string          `json:"title"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// UpdatedAt is Unix seconds of the last message sent, for the sidebar's
+	// date groups. Zero is a session from a config that predates it.
+	UpdatedAt  int64           `json:"updated_at,omitempty"`
 	ProviderID string          `json:"provider_id,omitempty"`
 	Model      string          `json:"model,omitempty"`
 	Reasoning  ReasoningEffort `json:"reasoning,omitempty"`
@@ -292,7 +295,8 @@ type Session struct {
 
 // NewSession makes the empty conversation a new chat starts with.
 func NewSession() *Session {
-	return &Session{ID: NewID(), Title: DefaultTitle, Messages: []*Message{}}
+	now := time.Now().Unix()
+	return &Session{ID: NewID(), Title: DefaultTitle, UpdatedAt: now, Messages: []*Message{}}
 }
 
 // ChatMessage is one turn as the API layer sees it.

@@ -1,5 +1,6 @@
-// Package app is KiiChat's window: one reading column, a strip of recent
-// conversations above it, and a composer at its foot.
+// Package app is KiiChat's window: a grouped history sidebar, one reading
+// column with a strip of recent conversations above it, and a composer at its
+// foot.
 //
 // All durable state is in store.Store. The elements follow signals: a streamed
 // token only wakes the Markdown view that shows it, not the list around it.
@@ -68,6 +69,8 @@ type App struct {
 	dark         *ui.Signal[bool]
 	notice       *ui.Signal[string]
 	settingsOpen *ui.Signal[bool]
+	sidebarOpen  *ui.Signal[bool]
+	groupOpen    map[string]*ui.Signal[bool]
 
 	sessions         *ui.Signal[[]*store.Session]
 	current          *ui.Signal[string]
@@ -153,6 +156,14 @@ func newApp(st store.Store) *App {
 		dark:         ui.NewSignal(st.Dark),
 		notice:       ui.NewSignal(""),
 		settingsOpen: ui.NewSignal(false),
+		sidebarOpen:  ui.NewSignal(!st.SidebarCollapsed),
+		groupOpen: map[string]*ui.Signal[bool]{
+			groupToday:     ui.NewSignal(true),
+			groupYesterday: ui.NewSignal(true),
+			groupWeek:      ui.NewSignal(true),
+			groupMonth:     ui.NewSignal(true),
+			groupOlder:     ui.NewSignal(true),
+		},
 
 		sessions:         ui.NewSignalFunc(st.Sessions, nil),
 		current:          ui.NewSignal(st.Sessions[0].ID),
@@ -242,7 +253,15 @@ func (a *App) View() {
 func (a *App) shell() {
 	ui.Column().Style(styleShell, s.Overflow(s.Clip)).Children(func() {
 		a.titleBar()
-		a.main()
+		ui.Row().Style(
+			s.Grow(1),
+			s.MinWidth(0),
+			s.MinHeight(0),
+			s.Align(s.Stretch),
+		).Children(func() {
+			ui.Show(a.sidebarOpen, a.sidebar)
+			a.main()
+		})
 		a.settingsSheet()
 		a.palette()
 		a.confirmDialogs()
@@ -284,6 +303,11 @@ func (a *App) titleBar() {
 			s.NoShrink(true),
 		)
 		ui.Spacer()
+		ui.Show(a.sidebarOpen, func() {
+			a.iconButton("折叠侧边栏", iconPanelClose, a.toggleSidebar)
+		}, func() {
+			a.iconButton("展开侧边栏", iconPanelOpen, a.toggleSidebar)
+		})
 		a.iconButton("新建对话", iconPlus, func() { a.newSession() })
 		a.iconButton("搜索", iconSearch, a.openPalette)
 		ui.Show(a.dark, func() {
@@ -296,7 +320,7 @@ func (a *App) titleBar() {
 }
 
 func (a *App) main() {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		a.sessionStrip()
 		a.noticeBar()
 		ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
@@ -313,6 +337,7 @@ func (a *App) sessionStrip() {
 		s.Width(s.Fill),
 		s.Justify(s.Center),
 		s.Padding(10, windowMargin, 2, windowMargin),
+		s.Background(s.Palette.Background),
 		s.NoShrink(true),
 	).Children(func() {
 		ui.Row().Style(
@@ -369,13 +394,13 @@ func (a *App) sessionCapsule(session *store.Session) {
 		m.Separator()
 		m.Item("删除会话").OnClick(func() { a.requestDeleteSession(session.ID) })
 	}).Children(func() {
-		ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Cursor(s.CursorPointer)).
+		ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Cursor(s.CursorPointer), s.NoShrink(true)).
 			Label("会话：" + session.Title).
 			OnClick(func() { a.selectSession(session.ID) }).Children(func() {
 			ui.Show(active, func() {
 				ui.Box().Style(s.Width(5), s.Height(5), s.Radius(999), s.Background(s.Palette.Accent))
 			})
-			ui.Text(session.Title).Style(s.SingleLine(true), s.MinWidth(0), s.MaxWidth(func() s.Length {
+			ui.Text(session.Title).Style(s.SingleLine(true), s.MinWidth(0), s.NoShrink(true), s.MaxWidth(func() s.Length {
 				_, width := a.tabWidths(session.ID)
 				return width
 			}))
@@ -947,9 +972,8 @@ func (a *App) selectSession(id string) {
 	} else {
 		a.messages.Set([]*store.Message{})
 	}
-	if a.transcript != nil {
-		a.transcript.ScrollToEnd()
-	}
+	a.jumpTranscriptToEnd()
+	a.c.After(10*time.Millisecond, a.jumpTranscriptToEnd)
 	a.focusComposer()
 }
 
@@ -1021,6 +1045,8 @@ func (a *App) closeSession(id string) {
 		for _, message := range next.Messages {
 			a.ensureView(message)
 		}
+		a.jumpTranscriptToEnd()
+		a.c.After(10*time.Millisecond, a.jumpTranscriptToEnd)
 		a.focusComposer()
 	}
 	a.refreshSessions()

@@ -718,13 +718,14 @@ func (a *App) send() {
 	a.notice.Set("")
 	a.refreshSessions()
 	a.persist()
-	if a.transcript != nil {
-		a.transcript.ScrollToEnd()
-	}
+	a.jumpTranscriptToEnd()
+	a.c.After(10*time.Millisecond, a.jumpTranscriptToEnd)
 	a.startStream(session, reply, view, session.RequestMessages(), provider, model)
 }
 
 func (a *App) startStream(session *store.Session, message *store.Message, view *messageView, messages []store.ChatMessage, provider *store.Provider, model string) {
+	session.UpdatedAt = time.Now().Unix()
+	a.refreshSessions()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.streamSeq++
 	run := &streamRun{
@@ -767,9 +768,11 @@ func (a *App) onStreamEvent(id uint64, event api.Event) {
 	case api.EventDelta:
 		a.stream.content.WriteString(event.Text)
 		a.stream.view.text.Set(a.stream.content.String())
+		a.followTranscript()
 	case api.EventThinking:
 		a.stream.think.WriteString(event.Text)
 		a.stream.view.thinking.Set(a.stream.think.String())
+		a.followTranscript()
 	case api.EventDone:
 		a.finishStream("")
 	case api.EventError:
@@ -800,6 +803,7 @@ func (a *App) finishStream(errText string) {
 		run.view.errMsg.Set(message)
 	}
 	a.persist()
+	a.followTranscript()
 }
 
 func (a *App) cancelStream() {
@@ -817,6 +821,7 @@ func (a *App) cancelStream() {
 	run.message.Stopped = true
 	run.view.stopped.Set(true)
 	a.persist()
+	a.followTranscript()
 }
 
 // retry drops a failed reply and everything after it, then asks again.
@@ -849,6 +854,8 @@ func (a *App) retry(message *store.Message) {
 	session.Messages = append(session.Messages, reply)
 	a.messages.Set(append([]*store.Message(nil), session.Messages...))
 	a.persist()
+	a.jumpTranscriptToEnd()
+	a.c.After(10*time.Millisecond, a.jumpTranscriptToEnd)
 	a.startStream(session, reply, view, session.RequestMessages(), provider, model)
 }
 
@@ -919,6 +926,8 @@ func (a *App) submitEdit() {
 	a.editing.Set("")
 	a.messages.Set(append([]*store.Message(nil), session.Messages...))
 	a.persist()
+	a.jumpTranscriptToEnd()
+	a.c.After(10*time.Millisecond, a.jumpTranscriptToEnd)
 	a.startStream(session, reply, view, session.RequestMessages(), provider, model)
 }
 
@@ -965,7 +974,31 @@ func (a *App) branchFrom(message *store.Message) {
 	a.messages.Set(append([]*store.Message(nil), branch.Messages...))
 	a.refreshSessions()
 	a.persist()
+	a.jumpTranscriptToEnd()
+	a.c.After(10*time.Millisecond, a.jumpTranscriptToEnd)
 	a.focusComposer()
+}
+
+func (a *App) jumpTranscriptToEnd() {
+	if a.transcript == nil || !a.transcript.Valid() {
+		return
+	}
+	a.transcript.ScrollToEnd()
+}
+
+// followTranscript keeps the end in view while a reply grows, but only when
+// the reader is already at the end; scrolling up to read is left alone.
+func (a *App) followTranscript() {
+	if a.transcript == nil || !a.transcript.Valid() {
+		return
+	}
+	count := len(a.messages.Peek())
+	if count == 0 {
+		return
+	}
+	if _, last := a.transcript.Visible(); last >= count-1 {
+		a.transcript.ScrollTo(count-1, s.End)
+	}
 }
 
 func (a *App) messageIndex(session *store.Session, id string) int {

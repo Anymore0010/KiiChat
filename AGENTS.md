@@ -7,8 +7,8 @@ a change makes a line here wrong, fix the line in the same commit.
 
 KiiChat is a lightweight, reading-first desktop chat client for Magpie and any
 OpenAI-compatible endpoint: manage providers, fetch models, pick a model and
-reasoning effort, and chat with streamed Markdown. One window, one column, one
-binary.
+reasoning effort, and chat with streamed Markdown. One window, one reading
+column, one binary.
 
 The 0.2 release is a full rewrite in Go with MyGo's native UI. The old
 Rust/GPUI implementation is gone; do not add Cargo files or Rust sources back.
@@ -37,6 +37,7 @@ Rules:
 ```
 main.go                    app bootstrap, single-instance lock, window options
 internal/app/app.go        state, signals, shell, title bar, session deck, palette, settings sheet
+internal/app/sidebar.go    grouped history rail, accordion sections, collapse state
 internal/app/chat.go       reading column, turns, thinking strip, composer, model picker, streaming
 internal/app/settings.go   appearance / network / chat / models sections, provider editor, catalog
 internal/app/theme.go      six theme specs, palette tokens, themeFor
@@ -54,14 +55,21 @@ scripts/                  Windows UIA / capture helpers
 
 ## How the pieces fit
 
-### One view, signals, no sidebar
+### One view, signals, sidebar and deck
 
 - `App.View` runs once. Layout is made once; only properties bound to signals
   update. Structure that changes uses `ui.Show`, `ui.For`, `ui.Dynamic`,
   `ui.DynamicOn`; a plain `if` on a signal is read once and never reacts.
-- The main column is a session deck, a notice bar, the reading area, and the
-  composer. There is no persistent sidebar. Settings is a modal sheet; the
-  palette is a modal dialog.
+- The body is a Row: the history sidebar (`internal/app/sidebar.go`) and the
+  main column. The sidebar is a 248 DIP rail of date-grouped history; the main
+  column is a session deck, a notice bar, the reading area, and the composer.
+  Settings is a modal sheet; the palette is a modal dialog.
+- The sidebar can be collapsed from the title bar; `Store.SidebarCollapsed`
+  persists it. Its groups (今天 / 昨天 / 过去 7 天 / 过去 30 天 / 更早) are
+  accordions whose open signals live in `groupOpen`.
+- `Session.UpdatedAt` is Unix seconds of the last send; zero means an old
+  config. `sessionGroupOf` maps it to a group and `sessionsInGroup` sorts by
+  it. Sends update it in `startStream`.
 - Theme and appearance are signals too (`themeName`, `dark`). The title bar
   theme button flips the appearance; settings selects the theme.
 - Session rows are `ui.For(a.sessions, key, row)`. Keys include the title so a
@@ -74,11 +82,15 @@ scripts/                  Windows UIA / capture helpers
 - `OnHover` writes the capsule id to `hoveredSession`. `tabWidths` gives the
   hovered tab the full title width and compresses the others only when
   `hoveredTabNeedsRoom` estimates the title is wider than 320 DIPs; a short
-  title merely grows by the 24 DIP close slot. Widths use `s.MaxWidth(func()
-  s.Length ...)` and `tabMotion` (`Size` + `Position`) to animate.
+  title merely grows by the 24 DIP close slot. The title row and text are
+  `NoShrink` so the close slot never passes through an ellipsis. Widths use
+  `s.MaxWidth(func() s.Length ...)` and `tabMotion` (`Size` + `Position`).
 - The transcript is a `ui.ListState` equivalent here: `ui.List` keyed by message
   id, with `FollowEnd().FollowAnimation(ui.Smooth)`. The list must have a
   bounded parent (`Grow(1)`, `MinHeight(0)`), not a `ScrollView`.
+  `jumpTranscriptToEnd` runs on send/switch and after a frame;
+  `followTranscript` runs on deltas and only when the reader is already at the
+  end.
 - `messageView` holds the live signals (`text`, `thinking`, `done`, `errMsg`,
   `stopped`, `thinkOpen`) per message. Durable `store.Message` holds the plain
   text. A streamed token only wakes the Markdown view, not the list.
@@ -176,8 +188,8 @@ scripts/                  Windows UIA / capture helpers
 
 - Shared transitions live in `internal/app/theme.go` (`fadeMotion`, `growMotion`,
   `tabMotion`, `pressMotion`, `overlayMotion`, `overlayEnter`/`overlayExit`);
-  durations are 120–170 ms ease-out. Reuse them rather than inventing local
-  timings.
+  durations are 120–170 ms ease-out, with a 220 ms low-bounce spring for tab
+  geometry. Reuse them rather than inventing local timings.
 - A session capsule's close slot is a wrapper at `s.Width(0)` with
   `s.GroupHover(s.Width(24), s.Opacity(1))` and a `Size`/`Opacity` transition;
   the capsule therefore fits its title at rest and grows only on hover. The
@@ -298,9 +310,9 @@ window. Use both that and a live launch.
    Synthetic clicks through the browser behind the window fail; the window must
    be topmost. `scripts/clickcap.ps1` does that for you.
 5. **Capture and measure.** `scripts/capture.ps1` or
-   `scripts/front.ps1` saves the window at true pixels. The window is 980×760
-   DIPs; at 200% the capture is 1960×1520, with a few pixels of desktop bleed
-   at the right/bottom. Crop to 1934×1506 for README screenshots.
+   `scripts/front.ps1` saves the window at true pixels. The window is 1180×800
+   DIPs; at 200% the capture is 2360×1600, with a few pixels of desktop bleed
+   at the right/bottom. Crop to 2334×1586 for README screenshots.
 6. **Use Magpie end to end.** With Magpie running at `127.0.0.1:3425`, send a
    message and confirm a real response streams. Fetch models in settings and
    confirm the catalog opens. Do not commit a mock server.
@@ -320,9 +332,9 @@ Hard rules:
 
 ## Packaging and CI
 
-- `main.go` uses `mygo.NewWindow` with `TitleBarHidden`, `StateKey: "main"`,
-  980×760, min 640×520. `mygo.json` carries the app name, identifier
-  (`com.luzov.kiichat`), version and icon.
+- `main.go` uses `mygo.NewWindow` with `TitleBarHidden`,
+  `StateKey: "main-sidebar"`, 1180×800, min 900×600. `mygo.json` carries the
+  app name, identifier (`com.luzov.kiichat`), version and icon.
 - `.github/workflows/ci.yml` runs `go vet`, `go test` and `go build` on Ubuntu
   and Windows with the Go version from `go.mod`.
 - `.github/workflows/release.yml` cross-builds portable binaries for Windows,

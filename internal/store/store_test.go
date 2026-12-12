@@ -114,6 +114,12 @@ func TestAPIKeyObfuscation(t *testing.T) {
 	}
 }
 
+func TestNewSessionHasUpdateTime(t *testing.T) {
+	if NewSession().UpdatedAt == 0 {
+		t.Fatal("new session has no UpdatedAt; it will land in the oldest sidebar group")
+	}
+}
+
 func TestTitleFrom(t *testing.T) {
 	cases := map[string]string{
 		"  你好  ":                "你好",

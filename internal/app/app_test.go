@@ -237,6 +237,75 @@ func TestHoveredTabExpandsAndCompressesOthers(t *testing.T) {
 	_ = a
 }
 
+func TestSidebarGroupsAndCollapse(t *testing.T) {
+	now := time.Now().Unix()
+	makeSession := func(title string, at int64) *store.Session {
+		session := store.NewSession()
+		session.Title = title
+		session.UpdatedAt = at
+		return session
+	}
+	today := makeSession("今天的会话", now)
+	yesterday := makeSession("昨天的会话", now-24*60*60)
+	older := makeSession("以前的会话", 0)
+	st := store.Default()
+	st.Providers = nil
+	st.SelectedProvider = ""
+	st.Sessions = []*store.Session{today, yesterday, older}
+	a, tt := testApp(t, st)
+
+	for _, label := range []string{"侧边栏会话：今天的会话", "侧边栏会话：昨天的会话", "侧边栏会话：以前的会话", "侧边栏分组：今天", "侧边栏分组：更早"} {
+		if !tt.HasText(label) {
+			t.Fatalf("sidebar missing %q", label)
+		}
+	}
+	if err := tt.Click("侧边栏分组：今天"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("侧边栏会话：今天的会话") {
+		t.Fatal("collapsed group still shows its session")
+	}
+	if err := tt.Click("侧边栏分组：今天"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("侧边栏会话：今天的会话") {
+		t.Fatal("expanded group lost its session")
+	}
+	if err := tt.Click("折叠侧边栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("侧边栏会话：今天的会话") {
+		t.Fatal("collapsed sidebar still shows sessions")
+	}
+	if !tt.HasText("展开侧边栏") {
+		t.Fatal("no expand control after collapsing")
+	}
+	_ = a
+}
+
+func TestSessionGroupOf(t *testing.T) {
+	now := time.Date(2026, 5, 20, 15, 0, 0, 0, time.Local)
+	cases := []struct {
+		at   int64
+		want string
+	}{
+		{now.Unix(), groupToday},
+		{now.AddDate(0, 0, -1).Unix(), groupYesterday},
+		{now.AddDate(0, 0, -3).Unix(), groupWeek},
+		{now.AddDate(0, 0, -10).Unix(), groupMonth},
+		{now.AddDate(0, 0, -40).Unix(), groupOlder},
+		{0, groupOlder},
+	}
+	for _, c := range cases {
+		if got := sessionGroupOf(c.at, now); got != c.want {
+			t.Errorf("sessionGroupOf(%d) = %q, want %q", c.at, got, c.want)
+		}
+	}
+}
+
 func TestModelMetaShowsCatalogParameters(t *testing.T) {
 	model := store.ModelInfo{
 		ID:                    "group/model",

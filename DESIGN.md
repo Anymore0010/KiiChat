@@ -2,7 +2,7 @@
 
 ## 1. Objective
 
-KiiChat is a local reading instrument for talking with models: one quiet column, a paper surface, and controls that step back until you need them. It should feel like a well-made notebook on the desk, not a product page, not a dashboard, not another Cherry Studio clone.
+KiiChat is a local reading instrument for talking with models: a quiet reading column beside a date-grouped history rail, a paper surface, and controls that step back until you need them. It should feel like a well-made notebook on the desk, not a product page, not a dashboard, not another Cherry Studio clone.
 
 Quality bar: someone opens it, types, reads an answer, and never notices the chrome. Every decorative element must earn its place; anything that competes with the answer is removed.
 
@@ -11,26 +11,27 @@ Quality bar: someone opens it, types, reads an answer, and never notices the chr
 - **What it does:** desktop chat against Magpie by default, or any OpenAI-compatible endpoint. Providers, models, reasoning effort, streamed Markdown, branches, retries.
 - **Who it is for:** a Chinese-speaking developer or power user who already has a local gateway or API key. Lives in a terminal or editor. Wants to open, type, read.
 - **Register:** technical, calm, local-first. Not playful, not corporate, not “AI companion”.
-- **Reference points:** Kero's paper washes for color and calm; a printed page for the transcript; Spotlight/Raycast for the command palette. The old KiiChat sidebar is explicitly gone.
+- **Reference points:** Kero's paper washes for color and calm; a printed page for the transcript; Spotlight/Raycast for the command palette; the DeepSeek chat demo for the grouped history rail. The old heavy KiiChat sidebar is gone; this rail is quiet, folded by date, and secondary to the page.
 
 ## 3. The shape
 
 ```
-┌────────────────────────────────────────────────────────┐
-│  ◼ KiiChat                          +  ⌕  ☾  ⚙   − □ × │  title bar, 40
-├────────────────────────────────────────────────────────┤
-│        ( 会话胶囊 ) ( 会话胶囊 ) ( + 新对话 )          │  session deck
-│                                                        │
-│              [ 从一句话开始 ]                          │  reading column
-│                                                        │
-│        ┌──────────────────────────────┐                │
-│        │ 写点什么…                    │                │  composer dock
-│        │ model   think       hint  ↑  │                │
-│        └──────────────────────────────┘                │
-└────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│  ◼ KiiChat                                  ▣  +  ⌕  ☾  ⚙  − □ × │  title bar, 40
+├──────────────────┬─────────────────────────────────────────────────┤
+│  + 新建对话       │      ( 会话胶囊 ) ( 会话胶囊 ) ( + 新对话 )      │  deck
+│  对话             │                                                 │
+│  v 今天       2   │              [ 从一句话开始 ]                   │  reading
+│    会话           │                                                 │
+│    会话           │      ┌──────────────────────────────┐           │
+│  > 昨天       1   │      │ 写点什么…                    │           │  composer
+│  > 更早       3   │      │ model   think       hint  ↑  │           │
+│  ⚙ 设置           │      └──────────────────────────────┘           │
+└──────────────────┴─────────────────────────────────────────────────┘
 ```
 
-- **Single column.** No persistent sidebar. The reading column is at most 720 DIP and centered; the rest is margin.
+- **Sidebar + single reading column.** A 248 DIP history rail on the left, a 720 DIP reading column centered in the rest. The sidebar collapses from the title bar; its date groups are accordions. The top session deck remains the quick recent switch.
+- **History rail.** New-chat pill, then 今天 / 昨天 / 过去 7 天 / 过去 30 天 / 更早. Groups with sessions show a chevron, label and count; clicking the header folds the group with a height/fade transition. Rows are 34 DIP, title only, active row on `SurfaceHover` with accent ink, × on hover. Settings sits at the foot.
 - **Session deck.** Recent conversations as horizontal capsules above the reading column. Unselected capsules have a light hairline border; the active one has a small ink dot, a surface fill and a stronger border. Hovering a capsule expands its title to full width and, only when that title is overlong, compresses the other capsules to ellipses. New conversation is a dashed capsule at the end. Horizontal overflow scrolls, scrollbar hidden.
 - **Title bar.** 40 DIPs, paper surface, hairline under it: the app icon (the paper/ink speech bubble) and wordmark at the left, utility icons at the right, system controls stay native. The bar drags the window.
 - **Command palette.** `⌘K` / `Ctrl+K` or the search icon opens a centered 560 DIP palette: a search field, filtered conversations, then actions (新对话 / 打开设置 / 切换明暗).
@@ -95,9 +96,11 @@ System UI stack; no bundled fonts. One family for UI and body.
 ### 4e. Motion
 
 - Motion is feedback, not theater: 120–170 ms ease-out, no bounce, no long fades.
-- **Session tabs grow.** At rest a capsule is exactly as wide as its title. Hovering or keyboard-focusing it expands the reserved close slot from 0 to 24 DIPs and fades the × in; if its title is wider than the normal capsule, the other tabs compress to ellipses and glide to their new places. A short title does not force its neighbours to shrink.
+- **Session tabs grow.** At rest a capsule is exactly as wide as its title. Hovering or keyboard-focusing it expands the reserved close slot from 0 to 24 DIPs and fades the × in; the title is `NoShrink`, so the slot never passes through an ellipsis. If its title is wider than the normal capsule, the other tabs compress to ellipses and glide to their new places. A short title does not force its neighbours to shrink.
 - **Actions fade.** Copy/branch/retry appear with an opacity transition on group hover or focus.
 - **Thinking opens smoothly.** The reasoning body expands/collapses its height and fades; the header stays put.
+- **Sidebar folders fold.** Header chevrons rotate; their session lists collapse their height and fade. Changing a session's date group reflows the rail without rebuilding the transcript.
+- **The transcript follows the end.** Sending, switching and receiving a reply keep the latest row in view while the reader stays at the bottom; scrolling up stops following until they return.
 - **Overlays rise.** Settings, palette, model/effort popovers and the catalog fade in, scale from 0.985 and rise 6 DIPs; closing reverses it.
 - **Composer controls respond.** Send/stop swap with a small scale/fade; hover colors on pills, buttons and rows transition.
 - Theme and appearance changes remain instant: recoloring the whole page is not a transition.
@@ -106,9 +109,18 @@ System UI stack; no bundled fonts. One family for UI and body.
 
 ## 5. Components
 
+### Sidebar
+
+- 248 DIP, `Surface`, 1px right `Border`; no shadow, no rounded outer corner.
+- Top: a 36 DIP pill “新建对话” with a plus, `Background` fill and `Border`; then a small “对话” label.
+- Sections: 26 DIP header, 11px muted label, 11px chevron that rotates −90° when closed, count on the right. The sessions under a header are indented by the row's own 8 DIP radius, not a tree line.
+- Session row: 34 DIP, 8 radius, 12.5px single-line title; hover `SurfaceHover`; active `SurfaceHover` + accent text; hover × to close with undo, right-click rename/delete.
+- Footer: 34 DIP quiet “设置” button above a top hairline.
+- Each folder folds with `Collapse` + fade; the rail itself is shown/hidden from the title bar's panel button, and the choice persists.
+
 ### Session capsule
 
-- Height 28, radius 999, 12px label, single line, max 180.
+- Height 28, radius 999, 12px label, single line, max 320 (title), `NoShrink`.
 - Idle: transparent, muted ink; hover: `SurfaceHover`.
 - Active: `Surface` fill, `BorderStrong` outline, ink text, 5px accent dot before the title.
 - New: dashed `BorderStrong`, plus icon, “新对话”.
