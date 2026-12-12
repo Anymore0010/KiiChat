@@ -41,6 +41,9 @@ func (a *App) sidebar() {
 		s.BorderWidth(0, 1, 0, 0),
 		s.BorderColor(s.Palette.Border),
 		s.NoShrink(true),
+		ui.Animate(&ui.Transition{Size: true, Opacity: true, Animation: motionBase}),
+		s.Enter(s.Opacity(0), s.Collapse(true)),
+		s.Exit(s.Opacity(0), s.Collapse(true)),
 	).Children(func() {
 		ui.Column().Style(s.Padding(12, 10, 4, 10), s.Gap(8), s.NoShrink(true)).Children(func() {
 			a.sidebarNewButton()
@@ -160,9 +163,60 @@ func (a *App) sidebarGroup(key, label string) {
 				}, func(session *store.Session) string {
 					return session.ID + "\x00" + session.Title
 				}, func(session *store.Session) {
-					a.sidebarSession(session)
+					a.sidebarRow(session)
 				})
 			})
+		})
+	})
+}
+
+func (a *App) sidebarRow(session *store.Session) {
+	ui.Show(func() bool { return a.renaming.Get() == session.ID }, func() {
+		a.sidebarRename(session)
+	}, func() {
+		a.sidebarSession(session)
+	})
+}
+
+func (a *App) sidebarRename(session *store.Session) {
+	ui.Row().Style(
+		s.Height(34),
+		s.Padding(0, 4),
+		s.Gap(2),
+		s.Radius(8),
+		s.BorderWidth(1),
+		s.BorderColor(s.Palette.BorderStrong),
+		s.Background(s.Palette.Surface),
+	).Children(func() {
+		input := ui.TextInput(a.renameDraft).
+			OnSubmit(a.submitRename).
+			Label("会话名称")
+		input.Style(
+			s.Grow(1),
+			s.MinWidth(0),
+			s.Height(28),
+			s.Padding(0, 6),
+			s.BorderWidth(0),
+			s.Background(s.Transparent),
+		)
+		input.Focus()
+		ui.Button("").Style(
+			s.Width(22), s.Height(22), s.Padding(0), s.Radius(6),
+			s.Background(s.Transparent), s.BorderWidth(0),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+			fadeMotion,
+		).Label("保存名称").Tooltip("保存名称").OnClick(a.submitRename).Children(func() {
+			ui.Icon(iconCheck).Style(s.Width(12), s.Height(12))
+		})
+		ui.Button("").Style(
+			s.Width(22), s.Height(22), s.Padding(0), s.Radius(6),
+			s.Background(s.Transparent), s.BorderWidth(0),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+			fadeMotion,
+		).Label("取消重命名").Tooltip("取消重命名").OnClick(a.cancelRename).Children(func() {
+			ui.Icon(iconX).Style(s.Width(12), s.Height(12))
 		})
 	})
 }
@@ -177,7 +231,6 @@ func (a *App) sidebarSession(session *store.Session) {
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.When(active, s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Accent)),
-		fadeMotion,
 	).Label("侧边栏会话：" + session.Title).OnClick(func() {
 		a.selectSession(session.ID)
 	}).ContextMenu(func(m *ui.Menu) {

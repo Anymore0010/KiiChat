@@ -36,7 +36,7 @@ Rules:
 
 ```
 main.go                    app bootstrap, single-instance lock, window options
-internal/app/app.go        state, signals, shell, title bar, session deck, palette, settings sheet
+internal/app/app.go        state, signals, shell, title bar, page header, palette, settings sheet
 internal/app/sidebar.go    grouped history rail, accordion sections, collapse state
 internal/app/chat.go       reading column, turns, thinking strip, composer, model picker, streaming
 internal/app/settings.go   appearance / network / chat / models sections, provider editor, catalog
@@ -55,42 +55,44 @@ scripts/                  Windows UIA / capture helpers
 
 ## How the pieces fit
 
-### One view, signals, sidebar and deck
+### One view, signals, sidebar and page
 
 - `App.View` runs once. Layout is made once; only properties bound to signals
   update. Structure that changes uses `ui.Show`, `ui.For`, `ui.Dynamic`,
   `ui.DynamicOn`; a plain `if` on a signal is read once and never reacts.
 - The body is a Row: the history sidebar (`internal/app/sidebar.go`) and the
-  main column. The sidebar is a 248 DIP rail of date-grouped history; the main
-  column is a session deck, a notice bar, the reading area, and the composer.
-  Settings is a modal sheet; the palette is a modal dialog.
+  main column. The sidebar is a 248 DIP rail of date-grouped history and is the
+  only conversation list; the main column is a current-title header, a notice
+  bar, the reading area, and the composer. Settings is a modal sheet; the
+  palette is a modal dialog. Do not add a second horizontal tab list: the
+  sidebar and a deck duplicated navigation and were removed.
 - The sidebar can be collapsed from the title bar; `Store.SidebarCollapsed`
   persists it. Its groups (今天 / 昨天 / 过去 7 天 / 过去 30 天 / 更早) are
   accordions whose open signals live in `groupOpen`.
 - `Session.UpdatedAt` is Unix seconds of the last send; zero means an old
   config. `sessionGroupOf` maps it to a group and `sessionsInGroup` sorts by
   it. Sends update it in `startStream`.
-- Theme and appearance are signals too (`themeName`, `dark`). The title bar
-  theme button flips the appearance; settings selects the theme.
-- Session rows are `ui.For(a.sessions, key, row)`. Keys include the title so a
-  rename remakes the capsule; selected style binds to `current`.
-- Each capsule is a Row with a Group, not a Button: hovering or focusing it
-  reveals a small × that closes the conversation immediately (`closeSession`)
-  and shows an undo toast. The context menu's 删除 still asks for confirmation;
-  close and delete are deliberately different weights. Unselected capsules
-  carry a light `Border`.
-- `OnHover` writes the capsule id to `hoveredSession`. `tabWidths` gives the
-  hovered tab the full title width and compresses the others only when
-  `hoveredTabNeedsRoom` estimates the title is wider than 320 DIPs; a short
-  title merely grows by the 24 DIP close slot. The title row and text are
-  `NoShrink` so the close slot never passes through an ellipsis. Widths use
-  `s.MaxWidth(func() s.Length ...)` and `tabMotion` (`Size` + `Position`).
+- Theme and appearance are signals too (`themeName`, `dark`, `appearance`).
+  Settings shows a `ui.Segmented` appearance switch: 跟随系统 / 浅色 / 深色.
+  `Store.FollowSystem` makes `applyTheme` call `c.SetThemes(light, dark)` so the
+  window follows the OS; choosing an explicit lightness leaves follow mode.
+- Sidebar rows are `ui.For` rows keyed by id and title. Hovering a row reveals
+  a small × that closes the conversation immediately (`closeSession`) and shows
+  an undo toast; the context menu's 删除 still asks for confirmation. Rename
+  swaps the row for an inline field. Do not animate the row's selected color:
+  an instant highlight avoids the click flash.
 - The transcript is a `ui.ListState` equivalent here: `ui.List` keyed by message
   id, with `FollowEnd().FollowAnimation(ui.Smooth)`. The list must have a
   bounded parent (`Grow(1)`, `MinHeight(0)`), not a `ScrollView`.
   `jumpTranscriptToEnd` runs on send/switch and after a frame;
   `followTranscript` runs on deltas and only when the reader is already at the
   end.
+- The message page has its own segmented "accordion" scrollbar
+  (`chat.go: scrollRail`): ten horizontal marks at the far right, each a Button
+  that scrolls to a share of the conversation. `scrollSegment` tracks the
+  active mark, `scrollHover` widens one, and `scrollable` hides the rail when
+  content fits. `refreshScrollIndicator` runs after scrolls, sends and width
+  changes. Do not replace it with the native list scrollbar.
 - `messageView` holds the live signals (`text`, `thinking`, `done`, `errMsg`,
   `stopped`, `thinkOpen`) per message. Durable `store.Message` holds the plain
   text. A streamed token only wakes the Markdown view, not the list.
@@ -177,33 +179,34 @@ scripts/                  Windows UIA / capture helpers
   `BorderStrong`, `Selection`, `Accent`, `Danger`, `Scrollbar`). Do not add
   package-level theme colors; a theme switch is one `c.SetTheme` call and must
   recolor the whole window without rebuilding.
-- User turns use `Selection`; thinking/code use `SurfacePressed`; the composer
+- User turns use `SurfaceHover` (kept out of `Selection`, which MyGo dims in an
+  inactive window); thinking/code use `SurfacePressed`; the composer
   and cards use `Surface`; hairlines use `Border`.
 - Markdown options use palette tokens for `CodeBlockBackground`/`CodeBlockBorder`,
   so code follows the theme too.
-- Persistence: `Store.Theme` is the theme name, `Store.Dark` is the appearance.
+- Persistence: `Store.Theme` is the theme name, `Store.Dark` is the last
+  explicit lightness, and `Store.FollowSystem` says whether the OS decides it.
   Old `"theme": "light" | "dark"` configs migrate to `paper` + dark.
 
 ### Motion
 
-- Shared transitions live in `internal/app/theme.go` (`fadeMotion`, `growMotion`,
-  `tabMotion`, `pressMotion`, `overlayMotion`, `overlayEnter`/`overlayExit`);
-  durations are 120–170 ms ease-out, with a 220 ms low-bounce spring for tab
-  geometry. Reuse them rather than inventing local timings.
-- A session capsule's close slot is a wrapper at `s.Width(0)` with
-  `s.GroupHover(s.Width(24), s.Opacity(1))` and a `Size`/`Opacity` transition;
-  the capsule therefore fits its title at rest and grows only on hover. The
-  close button is clipped and not clickable until the wrapper grows (a Tester
-  test relies on this).
+- Shared transitions live in `internal/app/theme.go` (`fadeMotion`,
+  `pressMotion`, `overlayMotion`, `overlayEnter`/`overlayExit`); durations are
+  120–170 ms ease-out. Reuse them rather than inventing local timings.
+- Sidebar rows do not animate their selected color: selection is instant, which
+  avoids the click flash. Only the close action fades.
 - Message action rows fade with `fadeMotion` on `GroupHover`/`GroupFocusWithin`.
 - Thinking body uses `Enter`/`Exit` with `s.Collapse(true)` and a size/opacity
   transition.
 - Dialogs, palette, model/effort popovers and the catalog use `overlayMotion`
   plus an `overlayEnter`/`overlayExit` rise-and-scale; settings sections enter
   with the same motion.
-- Tabs use `Position` transitions so neighbours glide when one grows or exits.
+- The sidebar enters/exits with `s.Collapse(true)` and a Size/opacity
+  transition, so collapsing gives its width back smoothly.
+- The segmented scrollbar marks animate width/color; the active mark is the
+  longest.
 - Tests with animation must `Hover` and then `Advance` (~250 ms) before
-  clicking a growing control; a click at rest is expected to fail.
+  clicking a control that is still entering or leaving.
 
 ### Layout lessons (hard-won)
 
@@ -225,8 +228,6 @@ scripts/                  Windows UIA / capture helpers
   its buttons remain clickable. The app mark before the wordmark is the
   embedded `icons/app.png` decoded once into `ui.Bitmap` (`appIcon`); the
   full-size icon lives in `resources/icon.png` for packaging.
-- Session capsules are a horizontal `Row` with `Overflow(ScrollX)` and
-  `Scrollbars(false)`. Do not let them wrap.
 - Hover-revealed message actions use `Element.Group()` plus `s.GroupHover` /
   `s.GroupFocusWithin`; keep them focusable even at opacity 0.
 

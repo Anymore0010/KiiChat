@@ -19,20 +19,20 @@ Quality bar: someone opens it, types, reads an answer, and never notices the chr
 ┌────────────────────────────────────────────────────────────────────┐
 │  ◼ KiiChat                                  ▣  +  ⌕  ☾  ⚙  − □ × │  title bar, 40
 ├──────────────────┬─────────────────────────────────────────────────┤
-│  + 新建对话       │      ( 会话胶囊 ) ( 会话胶囊 ) ( + 新对话 )      │  deck
+│  + 新建对话       │  滚动测试                                       │  page title
 │  对话             │                                                 │
-│  v 今天       2   │              [ 从一句话开始 ]                   │  reading
-│    会话           │                                                 │
-│    会话           │      ┌──────────────────────────────┐           │
-│  > 昨天       1   │      │ 写点什么…                    │           │  composer
-│  > 更早       3   │      │ model   think       hint  ↑  │           │
+│  v 今天       2   │              [ 从一句话开始 ]          ▏        │  reading
+│    会话           │                                        ▎       │  rail
+│    会话           │      ┌──────────────────────────────┐  ▎        │  composer
+│  > 昨天       1   │      │ 写点什么…                    │  ▎        │
+│  > 更早       3   │      │ model   think       hint  ↑  │  ▎        │
 │  ⚙ 设置           │      └──────────────────────────────┘           │
 └──────────────────┴─────────────────────────────────────────────────┘
 ```
 
-- **Sidebar + single reading column.** A 248 DIP history rail on the left, a 720 DIP reading column centered in the rest. The sidebar collapses from the title bar; its date groups are accordions. The top session deck remains the quick recent switch.
-- **History rail.** New-chat pill, then 今天 / 昨天 / 过去 7 天 / 过去 30 天 / 更早. Groups with sessions show a chevron, label and count; clicking the header folds the group with a height/fade transition. Rows are 34 DIP, title only, active row on `SurfaceHover` with accent ink, × on hover. Settings sits at the foot.
-- **Session deck.** Recent conversations as horizontal capsules above the reading column. Unselected capsules have a light hairline border; the active one has a small ink dot, a surface fill and a stronger border. Hovering a capsule expands its title to full width and, only when that title is overlong, compresses the other capsules to ellipses. New conversation is a dashed capsule at the end. Horizontal overflow scrolls, scrollbar hidden.
+- **Sidebar + single reading column.** A 248 DIP history rail on the left, a 720 DIP reading column centered in the rest. The sidebar is the only conversation list and collapses from the title bar with a width/fade transition; its date groups are accordions.
+- **History rail.** New-chat pill, then 今天 / 昨天 / 过去 7 天 / 过去 30 天 / 更早. Groups with sessions show a chevron, label and count; clicking the header folds the group with a height/fade transition. Rows are 34 DIP, title only, active row on `SurfaceHover` with accent ink, × on hover. Re-clicking the row has no second navigation layer: it is the active session. Settings sits at the foot.
+- **Page title.** A 42 DIP line above the reading area with the current conversation title, single line, no tabs. The title bar's sidebar button is the only navigation chrome besides the rail.
 - **Title bar.** 40 DIPs, paper surface, hairline under it: the app icon (the paper/ink speech bubble) and wordmark at the left, utility icons at the right, system controls stay native. The bar drags the window.
 - **Command palette.** `⌘K` / `Ctrl+K` or the search icon opens a centered 560 DIP palette: a search field, filtered conversations, then actions (新对话 / 打开设置 / 切换明暗).
 - **Composer dock.** A floating 720 DIP card at the foot of the column. Two quiet pills sit at the bottom-left — the model, and the thinking intensity; the hint and send/stop circle sit at the bottom-right.
@@ -61,7 +61,7 @@ Text and muted ink are shared per appearance (light `#26231E` / `#7C7569`; dark 
 | UI surface | Token |
 | --- | --- |
 | page | `Background` |
-| user note | `Selection` |
+| user note | `SurfaceHover` |
 | card, composer | `Surface` |
 | hover / selected capsule | `SurfaceHover` |
 | thinking body, code | `SurfacePressed` |
@@ -82,7 +82,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 ### 4c. Spacing and density
 
 - Unit 4. Scale 2, 4, 6, 8, 10, 12, 16, 24, 32.
-- Title bar 40; session deck capsules 28; composer card radius 14; settings sheet radius 14.
+- Title bar 40; page title 42; sidebar rows 34; composer card radius 14; settings sheet radius 14.
 - Reading column 720; window margin 24; transcript row padding 8/24; gap between turns 6–8 plus Markdown block spacing.
 - Message actions: 24 high, 11px text, visible on hover/focus.
 - Settings: index 184, content max 640, section gap 18, field gap 10.
@@ -96,7 +96,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 ### 4e. Motion
 
 - Motion is feedback, not theater: 120–170 ms ease-out, no bounce, no long fades.
-- **Session tabs grow.** At rest a capsule is exactly as wide as its title. Hovering or keyboard-focusing it expands the reserved close slot from 0 to 24 DIPs and fades the × in; the title is `NoShrink`, so the slot never passes through an ellipsis. If its title is wider than the normal capsule, the other tabs compress to ellipses and glide to their new places. A short title does not force its neighbours to shrink.
+- **Message rail.** The message page's segmented scrollbar marks a share of the conversation; the active mark is longer and darker, and a hovered mark widens. Clicking a mark jumps there. It is not the sidebar's scrollbar.
 - **Actions fade.** Copy/branch/retry appear with an opacity transition on group hover or focus.
 - **Thinking opens smoothly.** The reasoning body expands/collapses its height and fades; the header stays put.
 - **Sidebar folders fold.** Header chevrons rotate; their session lists collapse their height and fade. Changing a session's date group reflows the rail without rebuilding the transcript.
@@ -118,20 +118,17 @@ System UI stack; no bundled fonts. One family for UI and body.
 - Footer: 34 DIP quiet “设置” button above a top hairline.
 - Each folder folds with `Collapse` + fade; the rail itself is shown/hidden from the title bar's panel button, and the choice persists.
 
-### Session capsule
+### Message rail
 
-- Height 28, radius 999, 12px label, single line, max 320 (title), `NoShrink`.
-- Idle: transparent, muted ink; hover: `SurfaceHover`.
-- Active: `Surface` fill, `BorderStrong` outline, ink text, 5px accent dot before the title.
-- New: dashed `BorderStrong`, plus icon, “新对话”.
-- Unselected: transparent fill, `Border` hairline. Active: `Surface` fill, `BorderStrong`, ink dot.
-- At rest the capsule is as wide as its title plus normal padding; the close slot is 0 wide. Hover/focus expands it to 24 DIPs with a size transition, fading the × in. If the title is overlong, the others compress to a short 60-DIP title with an ellipsis; otherwise they keep their width. It closes the conversation immediately and offers 撤销 in a toast; the context menu's 删除 stays a confirmed, permanent delete. Close and delete are different weights.
-- Right-click: 重命名 / 删除. Rename replaces the capsule with a compact field and check/x.
+- 30 DIP wide at the far right of the message page, not inside the sidebar.
+- Ten 2 DIP horizontal marks, right-aligned, 8–12 DIP long (a 3-step rhythm), 5 DIP apart, centered vertically.
+- Active mark: 22 DIP, ink. Hovered: 16 DIP, muted ink. Idle: `BorderStrong`.
+- Each mark is a transparent 24×10 button; clicking scrolls to its share of the conversation. The rail hides when the content fits.
 
 ### User turn
 
 - Right-aligned note, max 84% of the reading column.
-- `Selection` fill, 10 radius, 9/13 padding, 2px left accent rule, no shadow.
+- `SurfaceHover` fill, 10 radius, 9/13 padding, 2px left accent rule, no shadow. It stays warm when the window is inactive (MyGo dims `Selection` to `InactiveAccent`).
 - Markdown text, selectable.
 - Actions (`复制 / 分支 / 编辑`) right aligned under the note, 11px muted, revealed on group hover/focus.
 - Editing swaps the note for a bordered text area and 取消 / 保存并重发.
@@ -174,6 +171,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 
 - 920×660, `Background`, 14 radius, `BorderStrong`, clipped.
 - Header 52: “设置”, close X.
+- Appearance: six theme cards, then a 320 DIP segmented switch 跟随系统 / 浅色 / 深色 and one muted sentence; 跟随系统 uses MyGo's `SetThemes` pair.
 - Index 184: 外观 / 对话 / 网络 / 模型, 7/9 rows, accent text on the active one.
 - Content: 19px section title, 12px description, 24/28 padding, scrolling.
 - Sections are separated by hairlines, not nested cards. The provider editor is one `Surface` block with fields; provider selection is a row of chips above it.
@@ -211,7 +209,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 - **One visual move per component.** The user note has the accent rule; the composer has the shadow; the settings sheet has the index. Do not repeat all three everywhere.
 - **No output-limit field.** Chat Completions and Responses leave the budget to the model; Anthropic's required `max_tokens` comes from the catalog's output capability. A model's output limit is a property shown in its row, not a setting the user maintains per provider.
 - **Close is lighter than delete.** Hover × closes with an undo toast; the context menu's delete still confirms. Never make the two feel the same.
-- **Reading width is a contract.** 720 DIP; do not let settings or provider tables widen it.
+- **Reading width is a contract.** 720 DIP; do not let settings or provider tables widen it. The 30 DIP rail sits outside that width.
 - **Hairline over shadow.** Cards are `Surface` + `Border`; the composer is the only lifted surface.
 
 ## 9. Anti-patterns

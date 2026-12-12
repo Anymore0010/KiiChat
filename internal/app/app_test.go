@@ -121,15 +121,11 @@ func TestCloseSessionOffersUndo(t *testing.T) {
 	st.Sessions = []*store.Session{first, second}
 	a, tt := testApp(t, st)
 
-	if err := tt.Click("关闭会话：第一个"); err == nil {
-		t.Fatal("close × was clickable before the tab grew")
-	}
-	if err := tt.Hover("会话：第一个"); err != nil {
+	if err := tt.Hover("侧边栏会话：第一个"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	if err := tt.Click("关闭会话：第一个"); err != nil {
+	if err := tt.Click("关闭侧边栏会话：第一个"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -157,12 +153,11 @@ func TestCloseLastSessionUndoReplacesPlaceholder(t *testing.T) {
 	st.Sessions = []*store.Session{only}
 	a, tt := testApp(t, st)
 
-	if err := tt.Hover("会话：唯一会话"); err != nil {
+	if err := tt.Hover("侧边栏会话：唯一会话"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	if err := tt.Click("关闭会话：唯一会话"); err != nil {
+	if err := tt.Click("关闭侧边栏会话：唯一会话"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -202,39 +197,57 @@ func TestWaitingReplyBubble(t *testing.T) {
 	}
 }
 
-func TestHoveredTabExpandsAndCompressesOthers(t *testing.T) {
+func TestSidebarQuickSwitch(t *testing.T) {
 	first := store.NewSession()
-	first.Title = "第一个" + strings.Repeat("很长", 12)
+	first.Title = "第一个"
 	second := store.NewSession()
-	second.Title = "第二个" + strings.Repeat("很长", 12)
+	second.Title = "第二个"
 	st := store.Default()
 	st.Providers = nil
 	st.SelectedProvider = ""
 	st.Sessions = []*store.Session{first, second}
 	a, tt := testApp(t, st)
 
-	beforeFirst, okFirst := tt.Find("会话：" + first.Title)
-	beforeSecond, okSecond := tt.Find("会话：" + second.Title)
-	if !okFirst || !okSecond {
-		t.Fatalf("tabs missing: %+v %+v", beforeFirst, beforeSecond)
-	}
-	if err := tt.Hover("会话：" + first.Title); err != nil {
+	if err := tt.Click("侧边栏会话：第一个"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(320 * time.Millisecond)
+	if err := tt.Click("侧边栏会话：第二个"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
-	afterFirst, okFirst := tt.Find("会话：" + first.Title)
-	afterSecond, okSecond := tt.Find("会话：" + second.Title)
-	if !okFirst || !okSecond {
-		t.Fatalf("tabs missing after hover: %+v %+v", afterFirst, afterSecond)
+	if a.current.Peek() != second.ID {
+		t.Fatalf("quick switch current = %q, want %q", a.current.Peek(), second.ID)
 	}
-	if afterFirst.W <= beforeFirst.W {
-		t.Fatalf("hovered tab did not expand: %v -> %v", beforeFirst.W, afterFirst.W)
+}
+
+func TestMessageScrollRail(t *testing.T) {
+	session := store.NewSession()
+	for i := 0; i < 24; i++ {
+		role := store.RoleUser
+		content := "问题"
+		if i%2 == 1 {
+			role = store.RoleAssistant
+			content = "回答\n\n第二段内容，让消息列表足够长，滚动条才会出现并可以跳转。"
+		}
+		session.Messages = append(session.Messages, store.NewMessage(role, content))
 	}
-	if afterSecond.W >= beforeSecond.W {
-		t.Fatalf("other tab did not compress: %v -> %v", beforeSecond.W, afterSecond.W)
+	st := store.Default()
+	st.Providers = nil
+	st.SelectedProvider = ""
+	st.Sessions = []*store.Session{session}
+	a, tt := testApp(t, st)
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("滚动到 55%") {
+		t.Fatalf("scroll rail missing: %q", tt.Texts())
 	}
-	_ = a
+	if err := tt.Click("滚动到 55%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.scrollable.Peek() {
+		t.Fatal("scroll rail disappeared after jumping")
+	}
 }
 
 func TestSidebarGroupsAndCollapse(t *testing.T) {
@@ -262,6 +275,7 @@ func TestSidebarGroupsAndCollapse(t *testing.T) {
 	if err := tt.Click("侧边栏分组：今天"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Advance(220 * time.Millisecond)
 	tt.Frame()
 	if tt.HasText("侧边栏会话：今天的会话") {
 		t.Fatal("collapsed group still shows its session")
@@ -276,6 +290,7 @@ func TestSidebarGroupsAndCollapse(t *testing.T) {
 	if err := tt.Click("折叠侧边栏"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 	if tt.HasText("侧边栏会话：今天的会话") {
 		t.Fatal("collapsed sidebar still shows sessions")
@@ -327,6 +342,40 @@ func TestModelMetaShowsCatalogParameters(t *testing.T) {
 	}
 	if price := modelPriceLine(model); price != "输入 $0.15/M · 输出 $0.6/M" {
 		t.Errorf("price = %q", price)
+	}
+}
+
+func TestAppearanceSegmentedControl(t *testing.T) {
+	st := store.Default()
+	st.Providers = nil
+	st.SelectedProvider = ""
+	st.Sessions = []*store.Session{store.NewSession()}
+	a, tt := testApp(t, st)
+
+	if err := tt.Click("设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("设置项：外观"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("跟随系统") || !tt.HasText("浅色") || !tt.HasText("深色") {
+		t.Fatalf("appearance switcher missing: %q", tt.Texts())
+	}
+	if err := tt.Click("跟随系统"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.st.FollowSystem || a.appearance.Peek() != 0 {
+		t.Fatalf("follow system = %v index=%d", a.st.FollowSystem, a.appearance.Peek())
+	}
+	if err := tt.Click("深色"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.st.FollowSystem || !a.st.Dark || a.appearance.Peek() != 2 {
+		t.Fatalf("dark = %v follow=%v index=%d", a.st.Dark, a.st.FollowSystem, a.appearance.Peek())
 	}
 }
 

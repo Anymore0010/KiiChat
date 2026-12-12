@@ -67,6 +67,7 @@ type App struct {
 	section      *ui.Signal[string]
 	themeName    *ui.Signal[string]
 	dark         *ui.Signal[bool]
+	appearance   *ui.Signal[int]
 	notice       *ui.Signal[string]
 	settingsOpen *ui.Signal[bool]
 	sidebarOpen  *ui.Signal[bool]
@@ -74,15 +75,17 @@ type App struct {
 
 	sessions         *ui.Signal[[]*store.Session]
 	current          *ui.Signal[string]
-	hoveredSession   *ui.Signal[string]
 	messages         *ui.Signal[[]*store.Message]
 	providers        *ui.Signal[[]*store.Provider]
 	selectedProvider *ui.Signal[string]
 
-	draft      *ui.Signal[string]
-	streaming  *ui.Signal[bool]
-	composerEl *ui.TextAreaElement
-	transcript *ui.ListElement[*store.Message, string]
+	draft         *ui.Signal[string]
+	streaming     *ui.Signal[bool]
+	composerEl    *ui.TextAreaElement
+	transcript    *ui.ListElement[*store.Message, string]
+	scrollSegment *ui.Signal[int]
+	scrollHover   *ui.Signal[int]
+	scrollable    *ui.Signal[bool]
 
 	views map[string]*messageView
 
@@ -131,6 +134,9 @@ type App struct {
 	stream    *streamRun
 	streamSeq uint64
 	md        markdown.Options
+	// appliedAppearance is the last appearance index applied, so the effect
+	// watching the segmented control does not reapply the initial value.
+	appliedAppearance int
 	// savePath overrides the user's config path in tests.
 	savePath string
 }
@@ -154,6 +160,7 @@ func newApp(st store.Store) *App {
 		section:      ui.NewSignal(sectionModels),
 		themeName:    ui.NewSignal(string(st.Theme)),
 		dark:         ui.NewSignal(st.Dark),
+		appearance:   ui.NewSignal(initialAppearance(st)),
 		notice:       ui.NewSignal(""),
 		settingsOpen: ui.NewSignal(false),
 		sidebarOpen:  ui.NewSignal(!st.SidebarCollapsed),
@@ -167,13 +174,15 @@ func newApp(st store.Store) *App {
 
 		sessions:         ui.NewSignalFunc(st.Sessions, nil),
 		current:          ui.NewSignal(st.Sessions[0].ID),
-		hoveredSession:   ui.NewSignal(""),
 		messages:         ui.NewSignalFunc(st.Sessions[0].Messages, nil),
 		providers:        ui.NewSignalFunc(st.Providers, nil),
 		selectedProvider: ui.NewSignal(st.SelectedProvider),
 
-		draft:     ui.NewSignal(""),
-		streaming: ui.NewSignal(false),
+		draft:         ui.NewSignal(""),
+		streaming:     ui.NewSignal(false),
+		scrollSegment: ui.NewSignal(0),
+		scrollHover:   ui.NewSignal(-1),
+		scrollable:    ui.NewSignal(false),
 
 		pickerOpen:  ui.NewSignal(false),
 		effortOpen:  ui.NewSignal(false),
@@ -240,7 +249,11 @@ func (a *App) Focus() {
 // View makes the window's elements. It runs once as the window opens.
 func (a *App) View() {
 	a.c = ui.Current()
-	a.c.SetTheme(themeFor(store.Theme(a.themeName.Peek()), a.dark.Peek()))
+	a.appliedAppearance = a.appearance.Peek()
+	a.applyTheme()
+	if a.st.FollowSystem {
+		a.dark.Set(a.c.Theme().Dark)
+	}
 	t := markdown.DefaultTheme(ui.Untrack(a.c.Theme))
 	t.FontSize = 15
 	t.LineHeight = 1.65
@@ -248,6 +261,8 @@ func (a *App) View() {
 	t.CodeBlockBorder = s.Palette.Border
 	a.md.Theme = t
 	a.shell()
+	a.c.After(40*time.Millisecond, a.refreshScrollIndicator)
+	ui.Effect(a.watchAppearance)
 }
 
 func (a *App) shell() {
@@ -321,7 +336,7 @@ func (a *App) titleBar() {
 
 func (a *App) main() {
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		a.sessionStrip()
+		a.conversationHeader()
 		a.noticeBar()
 		ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 			ui.Show(func() bool { return len(a.messages.Get()) == 0 }, a.welcome, a.transcriptView)
@@ -330,198 +345,36 @@ func (a *App) main() {
 	})
 }
 
-// sessionStrip is the only navigation: recent conversations in a horizontal
-// deck, plus a new-conversation capsule. It replaces the old sidebar.
-func (a *App) sessionStrip() {
+// conversationHeader names the current page without turning it into tabs.
+func (a *App) conversationHeader() {
 	ui.Row().Style(
 		s.Width(s.Fill),
+		s.Height(42),
 		s.Justify(s.Center),
-		s.Padding(10, windowMargin, 2, windowMargin),
+		s.Padding(0, windowMargin),
 		s.Background(s.Palette.Background),
 		s.NoShrink(true),
 	).Children(func() {
 		ui.Row().Style(
 			s.Width(s.Fill),
 			s.MaxWidth(readerWidth),
-			s.Overflow(s.ScrollX),
-			s.Gap(6),
 			s.Align(s.Center),
-		).Scrollbars(false).Children(func() {
-			ui.For(a.sessions, func(session *store.Session) string {
-				return session.ID + "\x00" + session.Title
-			}, func(session *store.Session) {
-				ui.Show(func() bool { return a.renaming.Get() == session.ID }, func() {
-					a.renameCapsule(session)
-				}, func() {
-					a.sessionCapsule(session)
-				})
-			})
-			a.newCapsule()
-		})
-	})
-}
-
-func (a *App) sessionCapsule(session *store.Session) {
-	active := func() bool { return a.current.Get() == session.ID }
-	ui.Row().Group().Style(
-		s.Height(28),
-		s.Padding(0, 8, 0, 10),
-		s.Gap(0),
-		s.Radius(999),
-		s.BorderWidth(1),
-		s.Background(s.Transparent),
-		s.BorderColor(s.Palette.Border),
-		s.FontSize(12),
-		s.TextColor(s.Palette.TextMuted),
-		s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text), s.BorderColor(s.Palette.BorderStrong)),
-		s.When(active, s.Background(s.Palette.Surface), s.BorderColor(s.Palette.BorderStrong), s.TextColor(s.Palette.Text)),
-		s.MaxWidth(func() s.Length {
-			width, _ := a.tabWidths(session.ID)
-			return width
-		}),
-		tabMotion,
-		s.Enter(s.Opacity(0), s.Scale(0.96)),
-		s.Exit(s.Opacity(0), s.Scale(0.96), s.Collapse(true)),
-	).OnHover(func(in bool) {
-		if in {
-			a.hoveredSession.Set(session.ID)
-		} else if a.hoveredSession.Peek() == session.ID {
-			a.hoveredSession.Set("")
-		}
-	}).ContextMenu(func(m *ui.Menu) {
-		m.Item("重命名会话").OnClick(func() { a.beginRename(session) })
-		m.Separator()
-		m.Item("删除会话").OnClick(func() { a.requestDeleteSession(session.ID) })
-	}).Children(func() {
-		ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Cursor(s.CursorPointer), s.NoShrink(true)).
-			Label("会话：" + session.Title).
-			OnClick(func() { a.selectSession(session.ID) }).Children(func() {
-			ui.Show(active, func() {
-				ui.Box().Style(s.Width(5), s.Height(5), s.Radius(999), s.Background(s.Palette.Accent))
-			})
-			ui.Text(session.Title).Style(s.SingleLine(true), s.MinWidth(0), s.NoShrink(true), s.MaxWidth(func() s.Length {
-				_, width := a.tabWidths(session.ID)
-				return width
-			}))
-		})
-		// At rest the wrapper is 0 wide, so the capsule ends exactly at the
-		// title; hovering or focusing it grows the wrapper and reveals the ×.
-		ui.Row().Style(
-			s.Width(0),
-			s.Height(18),
-			s.Opacity(0),
-			s.Overflow(s.Clip),
-			s.GroupHover(s.Width(24), s.Opacity(1)),
-			s.GroupFocusWithin(s.Width(24), s.Opacity(1)),
-			growMotion,
+			s.Gap(8),
 		).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Align(s.Center)).Children(func() {
-				ui.Button("").Style(
-					s.Width(18), s.Height(18), s.Padding(0), s.Radius(999),
-					s.Background(s.Transparent), s.BorderWidth(0),
-					s.Align(s.Center), s.Justify(s.Center),
-					s.Hover(s.Background(s.Palette.SurfacePressed)),
-				).Label("关闭会话：" + session.Title).Tooltip("关闭会话").
-					OnClick(func() { a.closeSession(session.ID) }).Children(func() {
-					ui.Icon(iconX).Style(s.Width(11), s.Height(11))
-				})
-			})
+			ui.Text(func() string {
+				session := a.currentSession()
+				if session == nil || session.Title == "" {
+					return "新对话"
+				}
+				return session.Title
+			}).Style(
+				s.FontSize(13),
+				s.FontWeight(s.Medium),
+				s.SingleLine(true),
+				s.MinWidth(0),
+				s.Grow(1),
+			)
 		})
-	})
-}
-
-// tabWidths gives one capsule and its title room: normal at rest, the
-// remaining deck width for the hovered tab, and a compact ellipsis for the
-// others while one is hovered.
-func (a *App) tabWidths(id string) (s.Length, s.Length) {
-	hovered := a.hoveredSession.Get()
-	if hovered == "" {
-		return s.Px(360), s.Px(320)
-	}
-	needsRoom := a.hoveredTabNeedsRoom()
-	if hovered != id {
-		if needsRoom {
-			return s.Px(96), s.Px(60)
-		}
-		return s.Px(360), s.Px(320)
-	}
-	if !needsRoom {
-		// A title that already fits at rest only makes room for its ×.
-		return s.Px(400), s.Px(320)
-	}
-	available := float32(readerWidth - (len(a.sessions.Get())-1)*96 - 110)
-	if available < 260 {
-		available = 260
-	}
-	if available > 560 {
-		available = 560
-	}
-	return s.Px(available), s.Px(available - 64)
-}
-
-// hoveredTabNeedsRoom reports whether the hovered title is wider than the
-// normal capsule can show, and so needs its neighbours to give way. The
-// estimate is the font's width for CJK and Latin text; it only chooses a
-// layout, never sizes text.
-func (a *App) hoveredTabNeedsRoom() bool {
-	hovered := a.hoveredSession.Get()
-	if hovered == "" {
-		return false
-	}
-	for _, session := range a.sessions.Get() {
-		if session.ID != hovered {
-			continue
-		}
-		var width float32
-		for _, r := range session.Title {
-			if r >= 0x2E80 {
-				width += 12
-			} else {
-				width += 7
-			}
-		}
-		return width > 320
-	}
-	return false
-}
-
-func (a *App) renameCapsule(session *store.Session) {
-	ui.Row().Style(
-		s.Gap(4),
-		s.Padding(2, 4),
-		s.Radius(999),
-		s.BorderWidth(1),
-		s.BorderColor(s.Palette.BorderStrong),
-		s.Background(s.Palette.Surface),
-	).Children(func() {
-		input := ui.TextInput(a.renameDraft).
-			OnSubmit(a.submitRename).
-			Label("会话名称")
-		input.Style(s.Width(170), s.Height(26), s.Padding(0, 8), s.BorderWidth(0), s.Background(s.Transparent))
-		input.Focus()
-		a.iconButton("保存名称", iconCheck, a.submitRename)
-		a.iconButton("取消重命名", iconX, a.cancelRename)
-	})
-}
-
-func (a *App) newCapsule() {
-	ui.Button("").Style(
-		s.Height(28),
-		s.Padding(0, 10),
-		s.Gap(5),
-		s.Radius(999),
-		s.BorderWidth(1),
-		s.BorderStyle(s.Dashed),
-		s.BorderColor(s.Palette.BorderStrong),
-		s.Background(s.Transparent),
-		s.FontSize(12),
-		s.TextColor(s.Palette.TextMuted),
-		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
-		fadeMotion,
-	).Label("新建对话").Tooltip("新建对话").OnClick(a.newSession).Children(func() {
-		ui.Icon(iconPlus).Style(s.Width(13), s.Height(13))
-		ui.Text("新对话").Style(s.NoWrap(true))
 	})
 }
 
@@ -812,17 +665,71 @@ func (a *App) confirmDialogs() {
 
 // -------------------------------------------------------------------- state
 
+func initialAppearance(st store.Store) int {
+	if st.FollowSystem {
+		return 0
+	}
+	if st.Dark {
+		return 2
+	}
+	return 1
+}
+
 func (a *App) applyTheme() {
-	a.c.SetTheme(themeFor(store.Theme(a.themeName.Peek()), a.dark.Peek()))
+	name := store.Theme(a.themeName.Peek())
+	if a.st.FollowSystem && a.c != nil {
+		a.c.SetThemes(themeFor(name, false), themeFor(name, true))
+		return
+	}
+	a.c.SetTheme(themeFor(name, a.dark.Peek()))
+}
+
+func (a *App) effectiveDark() bool {
+	if a.st.FollowSystem && a.c != nil {
+		return a.c.Theme().Dark
+	}
+	return a.dark.Peek()
+}
+
+func (a *App) watchAppearance() {
+	idx := a.appearance.Get()
+	if idx == a.appliedAppearance {
+		return
+	}
+	a.applyAppearance(idx, true)
+}
+
+func (a *App) applyAppearance(idx int, persist bool) {
+	a.appliedAppearance = idx
+	switch idx {
+	case 0:
+		a.st.FollowSystem = true
+	case 1:
+		a.st.FollowSystem = false
+		a.st.Dark = false
+		a.dark.Set(false)
+	case 2:
+		a.st.FollowSystem = false
+		a.st.Dark = true
+		a.dark.Set(true)
+	}
+	a.st.Theme = store.Theme(a.themeName.Peek())
+	a.applyTheme()
+	if idx == 0 && a.c != nil {
+		a.dark.Set(a.c.Theme().Dark)
+	}
+	if persist {
+		a.persist()
+	}
 }
 
 func (a *App) toggleTheme() {
-	dark := !a.dark.Peek()
-	a.dark.Set(dark)
-	a.st.Dark = dark
-	a.st.Theme = store.Theme(a.themeName.Peek())
-	a.applyTheme()
-	a.persist()
+	idx := 1
+	if !a.effectiveDark() {
+		idx = 2
+	}
+	a.appearance.Set(idx)
+	a.applyAppearance(idx, true)
 }
 
 func (a *App) setThemeName(name store.Theme) {

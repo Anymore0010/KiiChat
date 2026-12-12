@@ -181,6 +181,7 @@ func TestSaveToWritesCompleteJSON(t *testing.T) {
 	store.Providers = []*Provider{provider}
 	store.Sessions = []*Session{NewSession()}
 	store.SystemPrompt = "简洁。"
+	store.FollowSystem = true
 	temperature := 0.3
 	store.Temperature = &temperature
 	if err := store.SaveTo(path); err != nil {
@@ -196,6 +197,9 @@ func TestSaveToWritesCompleteJSON(t *testing.T) {
 	}
 	if parsed.Providers[0].Models[0].MaxTokens != 2048 || parsed.SystemPrompt != "简洁。" {
 		t.Fatalf("round trip = %+v", parsed)
+	}
+	if !parsed.FollowSystem {
+		t.Fatal("follow_system was not saved")
 	}
 	if parsed.Temperature == nil || *parsed.Temperature != 0.3 {
 		t.Fatalf("temperature = %v", parsed.Temperature)

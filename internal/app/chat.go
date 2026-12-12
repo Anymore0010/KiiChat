@@ -40,16 +40,153 @@ func (a *App) welcome() {
 }
 
 func (a *App) transcriptView() {
-	a.transcript = ui.List(
-		a.messages,
-		func(message *store.Message) string { return message.ID },
-		a.messageRow,
-	).
-		FollowEnd().
-		FollowAnimation(ui.Smooth).
-		RowStyle(s.Padding(8, 24)).
-		Label("对话消息").
-		Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
+	transcriptRow := ui.Row().Style(
+		s.Width(s.Fill),
+		s.Height(s.Fill),
+		s.MinHeight(0),
+		s.Align(s.Stretch),
+	)
+	transcriptRow.OnScroll(func(ui.ScrollEvent) bool {
+		a.c.After(0, a.refreshScrollIndicator)
+		return false
+	})
+	transcriptRow.Children(func() {
+		a.transcript = ui.List(
+			a.messages,
+			func(message *store.Message) string { return message.ID },
+			a.messageRow,
+		).
+			FollowEnd().
+			FollowAnimation(ui.Smooth).
+			RowStyle(s.Padding(8, 24)).
+			Label("对话消息").
+			Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
+		a.transcript.Scrollbars(false)
+		a.transcript.OnWidth(func(float32) {
+			a.c.After(0, a.refreshScrollIndicator)
+		})
+		ui.Box().Style(s.Width(scrollRailWidth), s.Height(s.Fill), s.NoShrink(true)).Children(func() {
+			ui.Show(a.scrollable, a.scrollRail)
+		})
+	})
+}
+
+const (
+	scrollSegments  = 10
+	scrollRailWidth = 30
+)
+
+// scrollRail is the message page's segmented scrollbar: short marks at the
+// right edge, the active mark longer and darker. Each mark jumps to a share
+// of the conversation.
+func (a *App) scrollRail() {
+	ui.Column().Style(
+		s.Width(scrollRailWidth),
+		s.Height(s.Fill),
+		s.Padding(0, 8, 0, 0),
+		s.Align(s.End),
+		s.Justify(s.Center),
+		s.Gap(5),
+		s.NoShrink(true),
+		s.Overflow(s.Clip),
+	).Children(func() {
+		for i := 0; i < scrollSegments; i++ {
+			i := i
+			ui.Button("").Style(
+				s.Width(24),
+				s.Height(10),
+				s.Padding(0),
+				s.Radius(4),
+				s.Background(s.Transparent),
+				s.BorderWidth(0),
+				s.Align(s.Center),
+				s.Justify(s.End),
+				s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(s.Transparent)),
+				s.Pressed(s.Background(s.Transparent)),
+			).Label(fmt.Sprintf("滚动到 %d%%", i*100/(scrollSegments-1))).
+				OnClick(func() { a.scrollToSegment(i) }).
+				OnHover(func(in bool) {
+					if in {
+						a.scrollHover.Set(i)
+					} else if a.scrollHover.Peek() == i {
+						a.scrollHover.Set(-1)
+					}
+				}).Children(func() {
+				ui.Box().Style(
+					s.Width(8+i%3*2),
+					s.Height(2),
+					s.Radius(999),
+					s.Background(s.Palette.BorderStrong),
+					s.Dynamic(func() s.Attr {
+						switch {
+						case a.scrollSegment.Get() == i:
+							return s.Of(s.Width(22), s.Background(s.Palette.Text))
+						case a.scrollHover.Get() == i:
+							return s.Of(s.Width(16), s.Background(s.Palette.TextMuted))
+						}
+						return s.Attr{}
+					}),
+					ui.Animate(&ui.Transition{Size: true, Colors: true, Animation: motionFast}),
+				)
+			})
+		}
+	})
+}
+
+func (a *App) scrollToSegment(i int) {
+	if a.transcript == nil || !a.transcript.Valid() {
+		return
+	}
+	count := len(a.messages.Peek())
+	if count <= 1 {
+		return
+	}
+	target := int(float32(i)/float32(scrollSegments-1)*float32(count-1) + 0.5)
+	if i == scrollSegments-1 {
+		a.transcript.ScrollToEnd()
+	} else {
+		a.transcript.ScrollTo(target, s.Start)
+	}
+	a.scrollSegment.Set(i)
+	a.c.After(0, a.refreshScrollIndicator)
+}
+
+// refreshScrollIndicator maps the visible message range to one of the rail's
+// marks. It runs after scrolls, sends, and frames that change row heights.
+func (a *App) refreshScrollIndicator() {
+	if a.transcript == nil || !a.transcript.Valid() {
+		a.scrollable.Set(false)
+		return
+	}
+	count := len(a.messages.Peek())
+	if count == 0 {
+		a.scrollable.Set(false)
+		a.scrollSegment.Set(0)
+		return
+	}
+	viewHeight := a.transcript.Bounds().H
+	contentHeight := a.transcript.ContentHeight()
+	a.scrollable.Set(contentHeight > viewHeight+1)
+	if count == 1 {
+		a.scrollSegment.Set(scrollSegments - 1)
+		return
+	}
+	segment := 0
+	if a.transcript.AtEnd() {
+		segment = scrollSegments - 1
+	} else if first, last := a.transcript.Visible(); last >= count-1 {
+		segment = scrollSegments - 1
+	} else if first > 0 {
+		segment = int(float32(first)/float32(count-1)*float32(scrollSegments-1) + 0.5)
+	}
+	if segment < 0 {
+		segment = 0
+	}
+	if segment >= scrollSegments {
+		segment = scrollSegments - 1
+	}
+	a.scrollSegment.Set(segment)
 }
 
 func (a *App) viewForMessage(message *store.Message) *messageView {
@@ -92,7 +229,7 @@ func (a *App) userTurn(message *store.Message, view *messageView) {
 					s.Gap(0),
 					s.Padding(9, 13),
 					s.Radius(10),
-					s.Background(s.Palette.Selection),
+					s.Background(s.Palette.SurfaceHover),
 					s.BorderWidth(0, 0, 0, 2),
 					s.BorderColor(s.Palette.Accent),
 					s.When(func() bool { return strings.TrimSpace(view.errMsg.Get()) != "" }, s.BorderColor(s.Palette.Danger)),
@@ -409,10 +546,13 @@ func effortLabel(effort store.ReasoningEffort) string {
 }
 
 func (a *App) sendButton() {
-	ui.PrimaryButton("").Style(
+	ui.Button("").Style(
 		s.Width(30), s.Height(30), s.Padding(0), s.Radius(999),
+		s.BorderWidth(0),
+		s.Background(s.Palette.Accent),
+		s.Hover(s.Background(s.Palette.AccentHover)),
+		s.Pressed(s.Scale(0.94), s.Background(s.Palette.AccentPressed)),
 		s.Align(s.Center), s.Justify(s.Center),
-		s.Pressed(s.Scale(0.94)),
 		pressMotion,
 		ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionBase}),
 		s.Enter(s.Opacity(0), s.Scale(0.9)),
@@ -425,10 +565,13 @@ func (a *App) sendButton() {
 }
 
 func (a *App) stopButton() {
-	ui.PrimaryButton("").Style(
+	ui.Button("").Style(
 		s.Width(30), s.Height(30), s.Padding(0), s.Radius(999),
+		s.BorderWidth(0),
+		s.Background(s.Palette.Accent),
+		s.Hover(s.Background(s.Palette.AccentHover)),
+		s.Pressed(s.Scale(0.94), s.Background(s.Palette.AccentPressed)),
 		s.Align(s.Center), s.Justify(s.Center),
-		s.Pressed(s.Scale(0.94)),
 		pressMotion,
 		ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionBase}),
 		s.Enter(s.Opacity(0), s.Scale(0.9)),
@@ -984,6 +1127,8 @@ func (a *App) jumpTranscriptToEnd() {
 		return
 	}
 	a.transcript.ScrollToEnd()
+	a.scrollSegment.Set(scrollSegments - 1)
+	a.c.After(0, a.refreshScrollIndicator)
 }
 
 // followTranscript keeps the end in view while a reply grows, but only when
@@ -999,6 +1144,7 @@ func (a *App) followTranscript() {
 	if _, last := a.transcript.Visible(); last >= count-1 {
 		a.transcript.ScrollTo(count-1, s.End)
 	}
+	a.c.After(0, a.refreshScrollIndicator)
 }
 
 func (a *App) messageIndex(session *store.Session, id string) int {

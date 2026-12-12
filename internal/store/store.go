@@ -442,8 +442,10 @@ type Store struct {
 	Temperature      *float64    `json:"temperature,omitempty"`
 	Theme            Theme       `json:"theme,omitempty"`
 	Dark             bool        `json:"dark,omitempty"`
-	Proxy            Proxy       `json:"proxy,omitempty"`
-	SidebarCollapsed bool        `json:"sidebar_collapsed,omitempty"`
+	// FollowSystem makes the window track the OS light/dark appearance.
+	FollowSystem     bool  `json:"follow_system,omitempty"`
+	Proxy            Proxy `json:"proxy,omitempty"`
+	SidebarCollapsed bool  `json:"sidebar_collapsed,omitempty"`
 	// MagpieSeeded records that an existing config was given the default
 	// provider once, so deleting it keeps it deleted.
 	MagpieSeeded bool `json:"magpie_seeded,omitempty"`

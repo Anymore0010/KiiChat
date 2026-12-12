@@ -47,34 +47,12 @@ func (a *App) appearanceSettings() {
 			s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	settingsBlock("外观", func() {
-		mode := func(label string, dark bool, icon *ui.SVG) {
-			selected := func() bool {
-				a.dark.Get()
-				return a.dark.Peek() == dark
-			}
-			ui.Button("").Style(
-				s.Height(30),
-				s.Padding(0, 12),
-				s.Gap(6),
-				s.Radius(7),
-				s.BorderWidth(1),
-				s.BorderColor(s.Palette.Border),
-				s.Background(s.Palette.Background),
-				s.FontSize(12),
-				s.When(selected, s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText)),
-			).Label(label).OnClick(func() {
-				if a.dark.Peek() != dark {
-					a.toggleTheme()
-				}
-			}).Children(func() {
-				ui.Icon(icon).Style(s.Width(14), s.Height(14))
-				ui.Text(label).Style(s.NoWrap(true))
-			})
-		}
-		ui.Row().Style(s.Gap(8)).Children(func() {
-			mode("浅色", false, iconSun)
-			mode("深色", true, iconMoon)
-		})
+		control := ui.Segmented(a.appearance, "跟随系统", "浅色", "深色").
+			FillEqually().
+			Label("外观模式")
+		control.Style(s.Width(320))
+		ui.Text("跟随系统会随操作系统的浅色/深色外观自动切换。").Style(
+			s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
