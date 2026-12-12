@@ -71,6 +71,7 @@ type App struct {
 
 	sessions         *ui.Signal[[]*store.Session]
 	current          *ui.Signal[string]
+	hoveredSession   *ui.Signal[string]
 	messages         *ui.Signal[[]*store.Message]
 	providers        *ui.Signal[[]*store.Provider]
 	selectedProvider *ui.Signal[string]
@@ -155,6 +156,7 @@ func newApp(st store.Store) *App {
 
 		sessions:         ui.NewSignalFunc(st.Sessions, nil),
 		current:          ui.NewSignal(st.Sessions[0].ID),
+		hoveredSession:   ui.NewSignal(""),
 		messages:         ui.NewSignalFunc(st.Sessions[0].Messages, nil),
 		providers:        ui.NewSignalFunc(st.Providers, nil),
 		selectedProvider: ui.NewSignal(st.SelectedProvider),
@@ -273,7 +275,7 @@ func (a *App) titleBar() {
 			s.NoShrink(true),
 		)
 	})).Children(func() {
-		ui.Box().Style(s.Width(7), s.Height(7), s.Radius(2), s.Background(s.Palette.Accent), s.NoShrink(true))
+		ui.Image(appIcon).Style(s.Width(19), s.Height(19), s.NoShrink(true))
 		ui.Text("KiiChat").Style(
 			s.FontSize(14),
 			s.FontWeight(s.Semibold),
@@ -343,16 +345,26 @@ func (a *App) sessionCapsule(session *store.Session) {
 		s.Radius(999),
 		s.BorderWidth(1),
 		s.Background(s.Transparent),
-		s.BorderColor(s.Transparent),
+		s.BorderColor(s.Palette.Border),
 		s.FontSize(12),
 		s.TextColor(s.Palette.TextMuted),
 		s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text), s.BorderColor(s.Palette.BorderStrong)),
 		s.When(active, s.Background(s.Palette.Surface), s.BorderColor(s.Palette.BorderStrong), s.TextColor(s.Palette.Text)),
+		s.MaxWidth(func() s.Length {
+			width, _ := a.tabWidths(session.ID)
+			return width
+		}),
 		tabMotion,
 		s.Enter(s.Opacity(0), s.Scale(0.96)),
 		s.Exit(s.Opacity(0), s.Scale(0.96), s.Collapse(true)),
-	).ContextMenu(func(m *ui.Menu) {
+	).OnHover(func(in bool) {
+		if in {
+			a.hoveredSession.Set(session.ID)
+		} else if a.hoveredSession.Peek() == session.ID {
+			a.hoveredSession.Set("")
+		}
+	}).ContextMenu(func(m *ui.Menu) {
 		m.Item("重命名会话").OnClick(func() { a.beginRename(session) })
 		m.Separator()
 		m.Item("删除会话").OnClick(func() { a.requestDeleteSession(session.ID) })
@@ -363,7 +375,10 @@ func (a *App) sessionCapsule(session *store.Session) {
 			ui.Show(active, func() {
 				ui.Box().Style(s.Width(5), s.Height(5), s.Radius(999), s.Background(s.Palette.Accent))
 			})
-			ui.Text(session.Title).Style(s.SingleLine(true), s.MaxWidth(320), s.MinWidth(0))
+			ui.Text(session.Title).Style(s.SingleLine(true), s.MinWidth(0), s.MaxWidth(func() s.Length {
+				_, width := a.tabWidths(session.ID)
+				return width
+			}))
 		})
 		// At rest the wrapper is 0 wide, so the capsule ends exactly at the
 		// title; hovering or focusing it grows the wrapper and reveals the ×.
@@ -389,6 +404,61 @@ func (a *App) sessionCapsule(session *store.Session) {
 			})
 		})
 	})
+}
+
+// tabWidths gives one capsule and its title room: normal at rest, the
+// remaining deck width for the hovered tab, and a compact ellipsis for the
+// others while one is hovered.
+func (a *App) tabWidths(id string) (s.Length, s.Length) {
+	hovered := a.hoveredSession.Get()
+	if hovered == "" {
+		return s.Px(360), s.Px(320)
+	}
+	needsRoom := a.hoveredTabNeedsRoom()
+	if hovered != id {
+		if needsRoom {
+			return s.Px(96), s.Px(60)
+		}
+		return s.Px(360), s.Px(320)
+	}
+	if !needsRoom {
+		// A title that already fits at rest only makes room for its ×.
+		return s.Px(400), s.Px(320)
+	}
+	available := float32(readerWidth - (len(a.sessions.Get())-1)*96 - 110)
+	if available < 260 {
+		available = 260
+	}
+	if available > 560 {
+		available = 560
+	}
+	return s.Px(available), s.Px(available - 64)
+}
+
+// hoveredTabNeedsRoom reports whether the hovered title is wider than the
+// normal capsule can show, and so needs its neighbours to give way. The
+// estimate is the font's width for CJK and Latin text; it only chooses a
+// layout, never sizes text.
+func (a *App) hoveredTabNeedsRoom() bool {
+	hovered := a.hoveredSession.Get()
+	if hovered == "" {
+		return false
+	}
+	for _, session := range a.sessions.Get() {
+		if session.ID != hovered {
+			continue
+		}
+		var width float32
+		for _, r := range session.Title {
+			if r >= 0x2E80 {
+				width += 12
+			} else {
+				width += 7
+			}
+		}
+		return width > 320
+	}
+	return false
 }
 
 func (a *App) renameCapsule(session *store.Session) {

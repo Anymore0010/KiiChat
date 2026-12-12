@@ -69,7 +69,13 @@ scripts/                  Windows UIA / capture helpers
 - Each capsule is a Row with a Group, not a Button: hovering or focusing it
   reveals a small × that closes the conversation immediately (`closeSession`)
   and shows an undo toast. The context menu's 删除 still asks for confirmation;
-  close and delete are deliberately different weights.
+  close and delete are deliberately different weights. Unselected capsules
+  carry a light `Border`.
+- `OnHover` writes the capsule id to `hoveredSession`. `tabWidths` gives the
+  hovered tab the full title width and compresses the others only when
+  `hoveredTabNeedsRoom` estimates the title is wider than 320 DIPs; a short
+  title merely grows by the 24 DIP close slot. Widths use `s.MaxWidth(func()
+  s.Length ...)` and `tabMotion` (`Size` + `Position`) to animate.
 - The transcript is a `ui.ListState` equivalent here: `ui.List` keyed by message
   id, with `FollowEnd().FollowAnimation(ui.Smooth)`. The list must have a
   bounded parent (`Grow(1)`, `MinHeight(0)`), not a `ScrollView`.
@@ -86,6 +92,10 @@ scripts/                  Windows UIA / capture helpers
   「已停止生成」.
 - Thinking/text builders live on the main thread (`onStreamEvent`). Do not read
   or write them from the network goroutine.
+- While a reply has no text and no thinking yet, the assistant turn shows a
+  compact bubble with `ui.Spinner` and 「正在等待回复…」. The condition is
+  `!done && text == "" && thinking == ""`; the first delta or reasoning chunk
+  replaces it. Error/cancel exits it via `done`.
 - On completion, `finishStream` collapses the thinking strip
   (`view.thinkOpen.Set(false)`), sets `done`, and persists. An empty successful
   reply becomes a red error, not assistant text.
@@ -200,7 +210,9 @@ scripts/                  Windows UIA / capture helpers
   one closes the other, and neither has a back sheet.
 - The title bar is `TitleBarHidden`; `c.TitleBar()` supplies the room the
   system controls take. The whole bar drags the window (`DragWindow`), while
-  its buttons remain clickable.
+  its buttons remain clickable. The app mark before the wordmark is the
+  embedded `icons/app.png` decoded once into `ui.Bitmap` (`appIcon`); the
+  full-size icon lives in `resources/icon.png` for packaging.
 - Session capsules are a horizontal `Row` with `Overflow(ScrollX)` and
   `Scrollbars(false)`. Do not let them wrap.
 - Hover-revealed message actions use `Element.Group()` plus `s.GroupHover` /

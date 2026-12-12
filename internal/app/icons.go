@@ -12,6 +12,19 @@ import (
 //go:embed icons/*.svg
 var iconFiles embed.FS
 
+//go:embed icons/app.png
+var appIconPNG []byte
+
+// appIcon is the window's mark beside the wordmark. Decoded once: bitmaps
+// are not free to make.
+var appIcon = func() *ui.Bitmap {
+	bitmap, err := ui.DecodeBitmap(appIconPNG)
+	if err != nil {
+		panic("decode app icon: " + err.Error())
+	}
+	return bitmap
+}()
+
 func loadIcon(name string) *ui.SVG {
 	data, err := iconFiles.ReadFile("icons/" + name + ".svg")
 	if err != nil {

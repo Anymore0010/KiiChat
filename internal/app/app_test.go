@@ -178,6 +178,65 @@ func TestCloseLastSessionUndoReplacesPlaceholder(t *testing.T) {
 	}
 }
 
+func TestWaitingReplyBubble(t *testing.T) {
+	st := store.Default()
+	st.Providers = nil
+	st.SelectedProvider = ""
+	session := store.NewSession()
+	user := store.NewMessage(store.RoleUser, "在吗")
+	reply := store.NewMessage(store.RoleAssistant, "")
+	session.Messages = []*store.Message{user, reply}
+	st.Sessions = []*store.Session{session}
+
+	a := newApp(st)
+	a.savePath = filepath.Join(t.TempDir(), "config.json")
+	a.views[reply.ID] = a.newReplyView(reply)
+	tt := ui.NewTester(a.View, 1080, 720)
+	if !tt.HasText("正在等待回复…") {
+		t.Fatalf("no waiting bubble: %q", tt.Texts())
+	}
+	a.views[reply.ID].text.Set("到了")
+	tt.Frame()
+	if tt.HasText("正在等待回复…") {
+		t.Fatalf("waiting bubble stayed after the first token: %q", tt.Texts())
+	}
+}
+
+func TestHoveredTabExpandsAndCompressesOthers(t *testing.T) {
+	first := store.NewSession()
+	first.Title = "第一个" + strings.Repeat("很长", 12)
+	second := store.NewSession()
+	second.Title = "第二个" + strings.Repeat("很长", 12)
+	st := store.Default()
+	st.Providers = nil
+	st.SelectedProvider = ""
+	st.Sessions = []*store.Session{first, second}
+	a, tt := testApp(t, st)
+
+	beforeFirst, okFirst := tt.Find("会话：" + first.Title)
+	beforeSecond, okSecond := tt.Find("会话：" + second.Title)
+	if !okFirst || !okSecond {
+		t.Fatalf("tabs missing: %+v %+v", beforeFirst, beforeSecond)
+	}
+	if err := tt.Hover("会话：" + first.Title); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(320 * time.Millisecond)
+	tt.Frame()
+	afterFirst, okFirst := tt.Find("会话：" + first.Title)
+	afterSecond, okSecond := tt.Find("会话：" + second.Title)
+	if !okFirst || !okSecond {
+		t.Fatalf("tabs missing after hover: %+v %+v", afterFirst, afterSecond)
+	}
+	if afterFirst.W <= beforeFirst.W {
+		t.Fatalf("hovered tab did not expand: %v -> %v", beforeFirst.W, afterFirst.W)
+	}
+	if afterSecond.W >= beforeSecond.W {
+		t.Fatalf("other tab did not compress: %v -> %v", beforeSecond.W, afterSecond.W)
+	}
+	_ = a
+}
+
 func TestModelMetaShowsCatalogParameters(t *testing.T) {
 	model := store.ModelInfo{
 		ID:                    "group/model",

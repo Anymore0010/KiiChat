@@ -126,6 +126,29 @@ func (a *App) assistantTurn(message *store.Message, view *messageView) {
 	editing := func() bool { return a.editing.Get() == message.ID }
 	ui.Column().Group().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
 		a.thinkingStrip(message, view)
+		ui.Show(func() bool {
+			return !view.done.Get() &&
+				strings.TrimSpace(view.text.Get()) == "" &&
+				strings.TrimSpace(view.thinking.Get()) == ""
+		}, func() {
+			ui.Row().Style(
+				s.Width(s.Auto),
+				s.AlignSelf(s.Start),
+				s.Gap(8),
+				s.Padding(8, 12),
+				s.Radius(10),
+				s.Background(s.Palette.Surface),
+				s.BorderWidth(1),
+				s.BorderColor(s.Palette.Border),
+				s.Align(s.Center),
+				ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionBase}),
+				s.Enter(s.Opacity(0), s.Y(4)),
+				s.Exit(s.Opacity(0), s.Y(4)),
+			).Children(func() {
+				ui.Spinner().Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Accent))
+				ui.Text("正在等待回复…").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			})
+		})
 		ui.Show(editing, func() {
 			a.editBox(message)
 		}, func() {

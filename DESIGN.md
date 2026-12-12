@@ -31,7 +31,8 @@ Quality bar: someone opens it, types, reads an answer, and never notices the chr
 ```
 
 - **Single column.** No persistent sidebar. The reading column is at most 720 DIP and centered; the rest is margin.
-- **Session deck.** Recent conversations as horizontal capsules above the reading column. The active one has a small ink dot and a stronger border; new conversation is a dashed capsule at the end. Horizontal overflow scrolls, scrollbar hidden.
+- **Session deck.** Recent conversations as horizontal capsules above the reading column. Unselected capsules have a light hairline border; the active one has a small ink dot, a surface fill and a stronger border. Hovering a capsule expands its title to full width and, only when that title is overlong, compresses the other capsules to ellipses. New conversation is a dashed capsule at the end. Horizontal overflow scrolls, scrollbar hidden.
+- **Title bar.** 40 DIPs, paper surface, hairline under it: the app icon (the paper/ink speech bubble) and wordmark at the left, utility icons at the right, system controls stay native. The bar drags the window.
 - **Command palette.** `⌘K` / `Ctrl+K` or the search icon opens a centered 560 DIP palette: a search field, filtered conversations, then actions (新对话 / 打开设置 / 切换明暗).
 - **Composer dock.** A floating 720 DIP card at the foot of the column. Two quiet pills sit at the bottom-left — the model, and the thinking intensity; the hint and send/stop circle sit at the bottom-right.
 - **Settings sheet.** A 920×660 dialog over a dimmed backdrop: title row, 184 DIP index on the left, scrolling content on the right. No settings page in the main column.
@@ -41,7 +42,7 @@ Quality bar: someone opens it, types, reads an answer, and never notices the chr
 
 ### 4a. Color
 
-Every theme is a wash of paper with ink on it. Accent fires on primary actions, selected capsules, the wordmark dot, focus rings, and the send button only. Surfaces are told apart by hairline borders and one step of lightness, not by shadow.
+Every theme is a wash of paper with ink on it. Accent fires on primary actions, selected capsules, the app icon's ink, focus rings, and the send button only. Surfaces are told apart by hairline borders and one step of lightness, not by shadow.
 
 Six built-in themes; each has a light and dark appearance:
 
@@ -94,7 +95,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 ### 4e. Motion
 
 - Motion is feedback, not theater: 120–170 ms ease-out, no bounce, no long fades.
-- **Session tabs grow.** At rest a capsule is exactly as wide as its title. Hovering or keyboard-focusing it expands the reserved close slot from 0 to 24 DIPs and fades the × in; neighbouring tabs glide to their new places.
+- **Session tabs grow.** At rest a capsule is exactly as wide as its title. Hovering or keyboard-focusing it expands the reserved close slot from 0 to 24 DIPs and fades the × in; if its title is wider than the normal capsule, the other tabs compress to ellipses and glide to their new places. A short title does not force its neighbours to shrink.
 - **Actions fade.** Copy/branch/retry appear with an opacity transition on group hover or focus.
 - **Thinking opens smoothly.** The reasoning body expands/collapses its height and fades; the header stays put.
 - **Overlays rise.** Settings, palette, model/effort popovers and the catalog fade in, scale from 0.985 and rise 6 DIPs; closing reverses it.
@@ -111,7 +112,8 @@ System UI stack; no bundled fonts. One family for UI and body.
 - Idle: transparent, muted ink; hover: `SurfaceHover`.
 - Active: `Surface` fill, `BorderStrong` outline, ink text, 5px accent dot before the title.
 - New: dashed `BorderStrong`, plus icon, “新对话”.
-- At rest the capsule is as wide as its title plus normal padding; the close slot is 0 wide. Hover/focus expands it to 24 DIPs with a size transition, fading the × in; the next tabs glide. It closes the conversation immediately and offers 撤销 in a toast; the context menu's 删除 stays a confirmed, permanent delete. Close and delete are different weights.
+- Unselected: transparent fill, `Border` hairline. Active: `Surface` fill, `BorderStrong`, ink dot.
+- At rest the capsule is as wide as its title plus normal padding; the close slot is 0 wide. Hover/focus expands it to 24 DIPs with a size transition, fading the × in. If the title is overlong, the others compress to a short 60-DIP title with an ellipsis; otherwise they keep their width. It closes the conversation immediately and offers 撤销 in a toast; the context menu's 删除 stays a confirmed, permanent delete. Close and delete are different weights.
 - Right-click: 重命名 / 删除. Rename replaces the capsule with a compact field and check/x.
 
 ### User turn
@@ -125,6 +127,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 ### Assistant turn
 
 - Full reading column, no bubble. Markdown is the page.
+- Before the first token or reasoning chunk, a compact bordered bubble shows a spinner and 「正在等待回复…」; the first delta replaces it. It is a status, not a message: it never enters the transcript or the request context.
 - Thinking strip above the answer: chevron + “思考中…” / “思考 · N 字” / “收起思考”; body is a `SurfacePressed` block with a 2px `BorderStrong` left rule, 12.5px muted, max height 200.
 - Failed reply: `SurfacePressed` block with a 2px `Danger` left rule and red text; retry in the actions row becomes red “重试”.
 - Stopped reply: muted “已停止生成”.
