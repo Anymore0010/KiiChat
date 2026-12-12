@@ -97,6 +97,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 
 - Motion is feedback, not theater: 120–170 ms ease-out, no bounce, no long fades.
 - **Message rail.** The message page's segmented scrollbar marks a share of the conversation; the active mark is longer and darker, and a hovered mark widens. Clicking a mark jumps there. It is not the sidebar's scrollbar.
+- **Settings switches are instant.** The settings index changes its selected row and page with no fade; a background/opacity transition there reads as a flash. The dialog itself still rises in once.
 - **Actions fade.** Copy/branch/retry appear with an opacity transition on group hover or focus.
 - **Thinking opens smoothly.** The reasoning body expands/collapses its height and fades; the header stays put.
 - **Sidebar folders fold.** Header chevrons rotate; their session lists collapse their height and fade. Changing a session's date group reflows the rail without rebuilding the transcript.

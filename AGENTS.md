@@ -199,8 +199,8 @@ scripts/                  Windows UIA / capture helpers
 - Thinking body uses `Enter`/`Exit` with `s.Collapse(true)` and a size/opacity
   transition.
 - Dialogs, palette, model/effort popovers and the catalog use `overlayMotion`
-  plus an `overlayEnter`/`overlayExit` rise-and-scale; settings sections enter
-  with the same motion.
+  plus an `overlayEnter`/`overlayExit` rise-and-scale. Settings sections switch
+  instantly: a fade there read as a flash when clicking the index.
 - The sidebar enters/exits with `s.Collapse(true)` and a Size/opacity
   transition, so collapsing gives its width back smoothly.
 - The segmented scrollbar marks animate width/color; the active mark is the

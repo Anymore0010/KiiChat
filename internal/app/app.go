@@ -574,8 +574,6 @@ func (a *App) settingsSheet() {
 							ui.Column().Style(
 								s.Width(s.Fill),
 								s.Gap(18),
-								overlayMotion,
-								s.Enter(s.Opacity(0), s.Y(4)),
 							).Children(func() {
 								switch section {
 								case sectionAppearance:
@@ -627,7 +625,6 @@ func (a *App) settingsIndex() {
 				s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
 				s.When(active, s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Accent)),
-				fadeMotion,
 			).Label("设置项：" + item.label).OnClick(func() { a.section.Set(item.id) }).Children(func() {
 				ui.Icon(item.icon).Style(s.Width(15), s.Height(15))
 				ui.Text(item.label)
