@@ -93,10 +93,15 @@ System UI stack; no bundled fonts. One family for UI and body.
 
 ### 4e. Motion
 
-- Theme and appearance changes are instant; no cross-fade theater.
-- Dialog/popover use MyGo's default enter/exit; keep durations short.
+- Motion is feedback, not theater: 120–170 ms ease-out, no bounce, no long fades.
+- **Session tabs grow.** At rest a capsule is exactly as wide as its title. Hovering or keyboard-focusing it expands the reserved close slot from 0 to 24 DIPs and fades the × in; neighbouring tabs glide to their new places.
+- **Actions fade.** Copy/branch/retry appear with an opacity transition on group hover or focus.
+- **Thinking opens smoothly.** The reasoning body expands/collapses its height and fades; the header stays put.
+- **Overlays rise.** Settings, palette, model/effort popovers and the catalog fade in, scale from 0.985 and rise 6 DIPs; closing reverses it.
+- **Composer controls respond.** Send/stop swap with a small scale/fade; hover colors on pills, buttons and rows transition.
+- Theme and appearance changes remain instant: recoloring the whole page is not a transition.
 - Streaming text is content, not decoration; Markdown fades words at its own pace.
-- Reduced motion: MyGo collapses animations; no custom animation depends on it.
+- Reduced motion: keep durations short and let MyGo's collapsible behavior stand; no animation is required to understand state.
 
 ## 5. Components
 
@@ -106,7 +111,7 @@ System UI stack; no bundled fonts. One family for UI and body.
 - Idle: transparent, muted ink; hover: `SurfaceHover`.
 - Active: `Surface` fill, `BorderStrong` outline, ink text, 5px accent dot before the title.
 - New: dashed `BorderStrong`, plus icon, “新对话”.
-- Hover/focus reveals a small × at the end. It closes the conversation immediately and offers 撤销 in a toast; the context menu's 删除 stays a confirmed, permanent delete. Close and delete are different weights.
+- At rest the capsule is as wide as its title plus normal padding; the close slot is 0 wide. Hover/focus expands it to 24 DIPs with a size transition, fading the × in; the next tabs glide. It closes the conversation immediately and offers 撤销 in a toast; the context menu's 删除 stays a confirmed, permanent delete. Close and delete are different weights.
 - Right-click: 重命名 / 删除. Rename replaces the capsule with a compact field and check/x.
 
 ### User turn

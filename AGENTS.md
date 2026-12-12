@@ -162,6 +162,27 @@ scripts/                  Windows UIA / capture helpers
 - Persistence: `Store.Theme` is the theme name, `Store.Dark` is the appearance.
   Old `"theme": "light" | "dark"` configs migrate to `paper` + dark.
 
+### Motion
+
+- Shared transitions live in `internal/app/theme.go` (`fadeMotion`, `growMotion`,
+  `tabMotion`, `pressMotion`, `overlayMotion`, `overlayEnter`/`overlayExit`);
+  durations are 120–170 ms ease-out. Reuse them rather than inventing local
+  timings.
+- A session capsule's close slot is a wrapper at `s.Width(0)` with
+  `s.GroupHover(s.Width(24), s.Opacity(1))` and a `Size`/`Opacity` transition;
+  the capsule therefore fits its title at rest and grows only on hover. The
+  close button is clipped and not clickable until the wrapper grows (a Tester
+  test relies on this).
+- Message action rows fade with `fadeMotion` on `GroupHover`/`GroupFocusWithin`.
+- Thinking body uses `Enter`/`Exit` with `s.Collapse(true)` and a size/opacity
+  transition.
+- Dialogs, palette, model/effort popovers and the catalog use `overlayMotion`
+  plus an `overlayEnter`/`overlayExit` rise-and-scale; settings sections enter
+  with the same motion.
+- Tabs use `Position` transitions so neighbours glide when one grows or exits.
+- Tests with animation must `Hover` and then `Advance` (~250 ms) before
+  clicking a growing control; a click at rest is expected to fail.
+
 ### Layout lessons (hard-won)
 
 - `ui.Row` centers its children vertically by default. A full-height pane inside

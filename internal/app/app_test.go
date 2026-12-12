@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -120,6 +121,14 @@ func TestCloseSessionOffersUndo(t *testing.T) {
 	st.Sessions = []*store.Session{first, second}
 	a, tt := testApp(t, st)
 
+	if err := tt.Click("关闭会话：第一个"); err == nil {
+		t.Fatal("close × was clickable before the tab grew")
+	}
+	if err := tt.Hover("会话：第一个"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
 	if err := tt.Click("关闭会话：第一个"); err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +157,11 @@ func TestCloseLastSessionUndoReplacesPlaceholder(t *testing.T) {
 	st.Sessions = []*store.Session{only}
 	a, tt := testApp(t, st)
 
+	if err := tt.Hover("会话：唯一会话"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
 	if err := tt.Click("关闭会话：唯一会话"); err != nil {
 		t.Fatal(err)
 	}

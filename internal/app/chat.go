@@ -107,6 +107,7 @@ func (a *App) userTurn(message *store.Message, view *messageView) {
 					s.Opacity(0),
 					s.GroupHover(s.Opacity(1)),
 					s.GroupFocusWithin(s.Opacity(1)),
+					fadeMotion,
 				).Children(func() {
 					textAction("复制", false, func() {
 						a.c.WriteClipboard(view.text.Peek())
@@ -152,6 +153,7 @@ func (a *App) assistantTurn(message *store.Message, view *messageView) {
 				s.Opacity(0),
 				s.GroupHover(s.Opacity(1)),
 				s.GroupFocusWithin(s.Opacity(1)),
+				fadeMotion,
 			).Children(func() {
 				textAction("复制", false, func() {
 					a.c.WriteClipboard(view.text.Peek())
@@ -179,6 +181,7 @@ func (a *App) thinkingStrip(message *store.Message, view *messageView) {
 				s.Radius(5),
 				s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
+				fadeMotion,
 			).Label("思考过程").OnClick(func() {
 				view.thinkOpen.Set(!view.thinkOpen.Peek())
 			}).Children(func() {
@@ -209,6 +212,9 @@ func (a *App) thinkingStrip(message *store.Message, view *messageView) {
 					s.Background(s.Palette.SurfacePressed),
 					s.BorderWidth(0, 0, 0, 2),
 					s.BorderColor(s.Palette.BorderStrong),
+					ui.Animate(&ui.Transition{Size: true, Opacity: true, Animation: motionBase}),
+					s.Enter(s.Opacity(0), s.Collapse(true)),
+					s.Exit(s.Opacity(0), s.Collapse(true)),
 				).Children(func() {
 					ui.Text(view.thinking).Selectable().Style(
 						s.FontSize(12.5),
@@ -238,7 +244,7 @@ func (a *App) editBox(message *store.Message) {
 	area.Focus()
 	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 		ghostButton("取消", a.cancelEdit)
-		ui.PrimaryButton("保存并重发").Style(s.Height(30), s.Padding(0, 14), s.FontSize(12)).OnClick(a.submitEdit)
+		ui.PrimaryButton("保存并重发").Style(s.Height(30), s.Padding(0, 14), s.FontSize(12), fadeMotion).OnClick(a.submitEdit)
 	})
 }
 
@@ -262,6 +268,7 @@ func (a *App) composerArea() {
 			s.BorderColor(s.Palette.Border),
 			s.FocusWithin(s.BorderColor(s.Palette.BorderStrong)),
 			s.Shadow(s.BoxShadow{Y: 1, Blur: 6, Color: s.RGBA(38, 35, 30, 0.05)}),
+			ui.Animate(&ui.Transition{Colors: true, Animation: motionBase}),
 		).Children(func() {
 			area := ui.TextArea(a.draft).
 				Lines(1, 8).
@@ -316,6 +323,7 @@ func (a *App) modelPill() {
 		s.FontSize(12),
 		s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		fadeMotion,
 	).Label("选择模型").
 		Tooltip(func() string {
 			if provider := a.providerForCurrent(); provider != nil {
@@ -351,6 +359,7 @@ func (a *App) effortPill() {
 		s.FontSize(12),
 		s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		fadeMotion,
 	).Label("选择思考强度").
 		Tooltip(func() string {
 			return "思考强度 · " + effortLabel(a.effectiveReasoning())
@@ -380,6 +389,11 @@ func (a *App) sendButton() {
 	ui.PrimaryButton("").Style(
 		s.Width(30), s.Height(30), s.Padding(0), s.Radius(999),
 		s.Align(s.Center), s.Justify(s.Center),
+		s.Pressed(s.Scale(0.94)),
+		pressMotion,
+		ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionBase}),
+		s.Enter(s.Opacity(0), s.Scale(0.9)),
+		s.Exit(s.Opacity(0), s.Scale(0.9)),
 	).Label("发送").Tooltip("发送").
 		Disabled(func() bool { return strings.TrimSpace(a.draft.Get()) == "" }).
 		OnClick(a.send).Children(func() {
@@ -391,6 +405,11 @@ func (a *App) stopButton() {
 	ui.PrimaryButton("").Style(
 		s.Width(30), s.Height(30), s.Padding(0), s.Radius(999),
 		s.Align(s.Center), s.Justify(s.Center),
+		s.Pressed(s.Scale(0.94)),
+		pressMotion,
+		ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionBase}),
+		s.Enter(s.Opacity(0), s.Scale(0.9)),
+		s.Exit(s.Opacity(0), s.Scale(0.9)),
 	).Label("停止生成").Tooltip("停止生成").OnClick(a.cancelStream).Children(func() {
 		ui.Icon(iconStop).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.AccentText))
 	})
@@ -439,6 +458,9 @@ func (a *App) modelPicker(panel ui.Element) {
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1),
 		s.BorderColor(s.Palette.BorderStrong),
+		overlayMotion,
+		overlayEnter,
+		overlayExit,
 	)
 	a.pickerModels()
 }
@@ -488,6 +510,7 @@ func (a *App) pickerModels() {
 						s.Gap(8), s.Padding(7, 8), s.Radius(7), s.Cursor(s.CursorPointer),
 						s.Hover(s.Background(s.Palette.SurfaceHover)),
 						s.When(current, s.Background(s.Palette.SurfaceHover)),
+						fadeMotion,
 					).Label("模型：" + row.ModelID + "（" + row.ProviderName + "）").
 						OnClick(func() { a.pickModel(row.ProviderID, row.ModelID) }).
 						Children(func() {
@@ -532,6 +555,9 @@ func (a *App) effortPicker(panel ui.Element) {
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1),
 		s.BorderColor(s.Palette.BorderStrong),
+		overlayMotion,
+		overlayEnter,
+		overlayExit,
 	)
 	a.sheetHeader("思考强度", func() { a.effortOpen.Set(false) })
 	options := []struct {
@@ -555,6 +581,7 @@ func (a *App) effortPicker(panel ui.Element) {
 				s.Gap(10), s.Padding(7, 9), s.Radius(7), s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
 				s.When(selected, s.Background(s.Palette.SurfaceHover)),
+				fadeMotion,
 			).Label("思考强度：" + option.label).OnClick(func() {
 				a.pickEffort(option.value)
 			}).Children(func() {

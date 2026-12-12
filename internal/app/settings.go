@@ -99,6 +99,7 @@ func (a *App) themeCard(theme store.Theme) {
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.When(selected, s.BorderColor(s.Palette.Accent)),
 		s.When(func() bool { return !selected() }, s.BorderColor(s.Palette.Border)),
+		fadeMotion,
 	).Label("主题：" + theme.Label()).OnClick(func() {
 		a.setThemeName(theme)
 	}).Children(func() {
@@ -134,6 +135,7 @@ func (a *App) networkSettings() {
 			s.Cursor(s.CursorPointer),
 			s.Hover(s.Background(s.Palette.SurfaceHover)),
 			s.When(selected, s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.BorderStrong)),
+			fadeMotion,
 		).Label(label).OnClick(func() { a.setProxyMode(mode) }).Children(func() {
 			ui.Box().Style(
 				s.Width(14), s.Height(14), s.Radius(999),
@@ -226,7 +228,7 @@ func (a *App) chatSettings() {
 		}
 	})
 	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-		ui.PrimaryButton("保存对话设置").Style(s.Height(32), s.Padding(0, 16), s.FontSize(12)).OnClick(a.saveChatParams)
+		ui.PrimaryButton("保存对话设置").Style(s.Height(32), s.Padding(0, 16), s.FontSize(12), fadeMotion).OnClick(a.saveChatParams)
 		ui.Show(func() bool { return a.paramsStatus.Get() != "" }, func() {
 			ui.Text(a.paramsStatus).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
@@ -272,6 +274,7 @@ func (a *App) modelSettings() {
 					s.TextColor(s.Palette.TextMuted),
 					s.Hover(s.Background(s.Palette.SurfaceHover)),
 					s.When(active, s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.BorderStrong), s.TextColor(s.Palette.Text)),
+					fadeMotion,
 				).Label("供应商：" + provider.Name).OnClick(func() { a.loadProvider(provider) }).Children(func() {
 					ui.Text(provider.Name).Style(s.NoWrap(true))
 					if len(provider.Models) == 0 {
@@ -294,6 +297,7 @@ func (a *App) modelSettings() {
 				s.Background(s.Transparent),
 				s.TextColor(s.Palette.TextMuted),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
+				fadeMotion,
 			).Label("添加供应商").OnClick(func() { a.loadProvider(nil) }).Children(func() {
 				ui.Icon(iconPlus).Style(s.Width(12), s.Height(12))
 				ui.Text("添加供应商")
@@ -343,6 +347,7 @@ func (a *App) providerEditor() {
 							s.BorderColor(s.Palette.Border),
 							s.Background(s.Palette.Background),
 							s.When(selected, s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.Accent)),
+							fadeMotion,
 						).Label(format.Label()).Tooltip(format.Description()).OnClick(func() {
 							a.epAPI.Set(string(format))
 						}).Children(func() {
@@ -353,6 +358,7 @@ func (a *App) providerEditor() {
 						s.Height(28), s.Padding(0, 10), s.Gap(4), s.Radius(7), s.FontSize(11),
 						s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Background),
 						s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.SurfaceHover)),
+						fadeMotion,
 					).Label("自动检测协议").Tooltip("读取模型列表并探测接口格式").
 						Disabled(func() bool { return a.epDetecting.Get() || a.epFetching.Get() }).
 						OnClick(a.detectProtocol).Children(func() {
@@ -417,7 +423,7 @@ func (a *App) providerEditor() {
 					return "获取模型"
 				}).Style(s.FontSize(12))
 			})
-			ui.PrimaryButton("保存").Style(s.Height(30), s.Padding(0, 16), s.FontSize(12)).OnClick(func() { a.saveProvider() })
+			ui.PrimaryButton("保存").Style(s.Height(30), s.Padding(0, 16), s.FontSize(12), fadeMotion).OnClick(func() { a.saveProvider() })
 			ui.Show(func() bool { return a.epSelected.Get() != "" }, func() {
 				ui.Button("").Style(
 					s.Height(30), s.Padding(0, 10), s.Radius(7), s.FontSize(12),
@@ -843,6 +849,9 @@ func (a *App) catalogDialog() {
 			s.Background(s.Palette.Surface),
 			s.BorderWidth(1),
 			s.BorderColor(s.Palette.BorderStrong),
+			overlayMotion,
+			overlayEnter,
+			overlayExit,
 		)
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text("选择模型").Style(s.FontSize(15), s.FontWeight(s.Semibold), s.Grow(1))
@@ -867,7 +876,9 @@ func (a *App) catalogDialog() {
 					}
 					ui.Row().Style(
 						s.Gap(10), s.Padding(8, 9), s.Radius(7), s.Align(s.Start),
+						s.Hover(s.Background(s.Palette.SurfaceHover)),
 						s.When(kept, s.Background(s.Palette.SurfaceHover)),
+						fadeMotion,
 					).Children(func() {
 						ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
 							ui.Row().Style(s.Gap(6), s.Align(s.Baseline)).Children(func() {
@@ -895,7 +906,7 @@ func (a *App) catalogDialog() {
 				return fmt.Sprintf("已保留 %d / %d 个", len(a.catPicked.Get()), len(a.catModels.Get()))
 			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			ghostButton("取消", func() { a.catOpen.Set(false) })
-			ui.PrimaryButton("完成并保存").Style(s.Height(30), s.Padding(0, 14), s.FontSize(12)).OnClick(a.finishCatalog)
+			ui.PrimaryButton("完成并保存").Style(s.Height(30), s.Padding(0, 14), s.FontSize(12), fadeMotion).OnClick(a.finishCatalog)
 		})
 	})
 }

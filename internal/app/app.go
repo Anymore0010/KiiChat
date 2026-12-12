@@ -338,8 +338,8 @@ func (a *App) sessionCapsule(session *store.Session) {
 	active := func() bool { return a.current.Get() == session.ID }
 	ui.Row().Group().Style(
 		s.Height(28),
-		s.Padding(0, 6, 0, 10),
-		s.Gap(6),
+		s.Padding(0, 8, 0, 10),
+		s.Gap(0),
 		s.Radius(999),
 		s.BorderWidth(1),
 		s.Background(s.Transparent),
@@ -349,32 +349,43 @@ func (a *App) sessionCapsule(session *store.Session) {
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 		s.When(active, s.Background(s.Palette.Surface), s.BorderColor(s.Palette.BorderStrong), s.TextColor(s.Palette.Text)),
+		tabMotion,
+		s.Enter(s.Opacity(0), s.Scale(0.96)),
+		s.Exit(s.Opacity(0), s.Scale(0.96), s.Collapse(true)),
 	).ContextMenu(func(m *ui.Menu) {
 		m.Item("重命名会话").OnClick(func() { a.beginRename(session) })
 		m.Separator()
 		m.Item("删除会话").OnClick(func() { a.requestDeleteSession(session.ID) })
 	}).Children(func() {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Cursor(s.CursorPointer)).
-			Label("会话：" + session.Title).Tooltip("会话：" + session.Title).
+		ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Cursor(s.CursorPointer)).
+			Label("会话：" + session.Title).
 			OnClick(func() { a.selectSession(session.ID) }).Children(func() {
 			ui.Show(active, func() {
 				ui.Box().Style(s.Width(5), s.Height(5), s.Radius(999), s.Background(s.Palette.Accent))
 			})
-			ui.Text(session.Title).Style(s.SingleLine(true), s.MaxWidth(190), s.MinWidth(0))
+			ui.Text(session.Title).Style(s.SingleLine(true), s.MaxWidth(320), s.MinWidth(0))
 		})
+		// At rest the wrapper is 0 wide, so the capsule ends exactly at the
+		// title; hovering or focusing it grows the wrapper and reveals the ×.
 		ui.Row().Style(
+			s.Width(0),
+			s.Height(18),
 			s.Opacity(0),
-			s.GroupHover(s.Opacity(1)),
-			s.GroupFocusWithin(s.Opacity(1)),
+			s.Overflow(s.Clip),
+			s.GroupHover(s.Width(24), s.Opacity(1)),
+			s.GroupFocusWithin(s.Width(24), s.Opacity(1)),
+			growMotion,
 		).Children(func() {
-			ui.Button("").Style(
-				s.Width(18), s.Height(18), s.Padding(0), s.Radius(999),
-				s.Background(s.Transparent), s.BorderWidth(0),
-				s.Align(s.Center), s.Justify(s.Center),
-				s.Hover(s.Background(s.Palette.SurfacePressed)),
-			).Label("关闭会话：" + session.Title).Tooltip("关闭会话").
-				OnClick(func() { a.closeSession(session.ID) }).Children(func() {
-				ui.Icon(iconX).Style(s.Width(11), s.Height(11))
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+				ui.Button("").Style(
+					s.Width(18), s.Height(18), s.Padding(0), s.Radius(999),
+					s.Background(s.Transparent), s.BorderWidth(0),
+					s.Align(s.Center), s.Justify(s.Center),
+					s.Hover(s.Background(s.Palette.SurfacePressed)),
+				).Label("关闭会话：" + session.Title).Tooltip("关闭会话").
+					OnClick(func() { a.closeSession(session.ID) }).Children(func() {
+					ui.Icon(iconX).Style(s.Width(11), s.Height(11))
+				})
 			})
 		})
 	})
@@ -412,6 +423,7 @@ func (a *App) newCapsule() {
 		s.FontSize(12),
 		s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		fadeMotion,
 	).Label("新建对话").Tooltip("新建对话").OnClick(a.newSession).Children(func() {
 		ui.Icon(iconPlus).Style(s.Width(13), s.Height(13))
 		ui.Text("新对话").Style(s.NoWrap(true))
@@ -431,6 +443,9 @@ func (a *App) noticeBar() {
 				s.BorderWidth(1),
 				s.BorderColor(s.Palette.Border),
 				s.Align(s.Center),
+				ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionBase}),
+				s.Enter(s.Opacity(0), s.Y(-4)),
+				s.Exit(s.Opacity(0), s.Y(-4)),
 			).Children(func() {
 				ui.Box().Style(s.Width(2), s.Height(14), s.Radius(1), s.Background(s.Palette.Accent))
 				ui.Text(a.notice).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(s.Palette.Text))
@@ -453,6 +468,9 @@ func (a *App) palette() {
 			s.Background(s.Palette.Surface),
 			s.BorderWidth(1),
 			s.BorderColor(s.Palette.BorderStrong),
+			overlayMotion,
+			overlayEnter,
+			overlayExit,
 		)
 		ui.Column().Style(s.Width(s.Fill), s.Gap(0), s.MinHeight(0)).Children(func() {
 			search := ui.TextInput(a.paletteQuery).
@@ -516,6 +534,7 @@ func (a *App) paletteRow(label func() string, active func() bool, onPick func())
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.When(active, s.Background(s.Palette.SurfaceHover)),
+		fadeMotion,
 	).Label(label).OnClick(onPick).Children(func() {
 		ui.Text(label).Style(s.FontSize(13), s.Grow(1), s.SingleLine(true))
 		ui.Show(active, func() {
@@ -574,6 +593,9 @@ func (a *App) settingsSheet() {
 			s.BorderWidth(1),
 			s.BorderColor(s.Palette.BorderStrong),
 			s.Overflow(s.Clip),
+			overlayMotion,
+			overlayEnter,
+			overlayExit,
 		)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 			ui.Row().Style(
@@ -601,16 +623,23 @@ func (a *App) settingsSheet() {
 							}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 						})
 						ui.DynamicOn(a.section.Get, func(section string) {
-							switch section {
-							case sectionAppearance:
-								a.appearanceSettings()
-							case sectionNetwork:
-								a.networkSettings()
-							case sectionChat:
-								a.chatSettings()
-							default:
-								a.modelSettings()
-							}
+							ui.Column().Style(
+								s.Width(s.Fill),
+								s.Gap(18),
+								overlayMotion,
+								s.Enter(s.Opacity(0), s.Y(4)),
+							).Children(func() {
+								switch section {
+								case sectionAppearance:
+									a.appearanceSettings()
+								case sectionNetwork:
+									a.networkSettings()
+								case sectionChat:
+									a.chatSettings()
+								default:
+									a.modelSettings()
+								}
+							})
 						})
 					})
 				})
@@ -650,6 +679,7 @@ func (a *App) settingsIndex() {
 				s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
 				s.When(active, s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Accent)),
+				fadeMotion,
 			).Label("设置项：" + item.label).OnClick(func() { a.section.Set(item.id) }).Children(func() {
 				ui.Icon(item.icon).Style(s.Width(15), s.Height(15))
 				ui.Text(item.label)
@@ -1023,8 +1053,8 @@ var (
 		s.Justify(s.Center),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.Pressed(s.Background(s.Palette.SurfaceHover)),
+		fadeMotion,
 	)
-	dangerTextStyle = s.Of(s.TextColor(s.Palette.Danger), s.Background(s.Transparent), s.BorderWidth(0))
 )
 
 // iconButton is a quiet square with a tooltip and an accessibility label.
@@ -1045,6 +1075,7 @@ func textAction(label string, danger bool, onClick func()) {
 		s.FontSize(11),
 		s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		fadeMotion,
 	)
 	if danger {
 		style = s.Of(style, s.TextColor(s.Palette.Danger), s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Danger)))
@@ -1062,6 +1093,8 @@ func ghostButton(label string, onClick func()) {
 		s.BorderWidth(1),
 		s.BorderColor(s.Palette.Border),
 		s.Background(s.Palette.Background),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		fadeMotion,
 	).OnClick(onClick)
 }
 

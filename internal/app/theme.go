@@ -1,10 +1,36 @@
 package app
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/luzov/kiichat/internal/store"
+)
+
+var (
+	motionFast = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+	motionBase = ui.Animation{Duration: 170 * time.Millisecond, Ease: ui.EaseOut}
+	// motionSilk is a short spring for geometry: tab growth and neighbour
+	// gliding keep their velocity if the pointer moves back mid-flight.
+	motionSilk = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: 0.02}}
+
+	// fadeMotion is for hover colors and action rows appearing.
+	fadeMotion = ui.Animate(&ui.Transition{Colors: true, Opacity: true, Animation: motionFast})
+	// growMotion is for a tab revealing its close button.
+	growMotion = ui.Animate(&ui.Transition{Size: true, Opacity: true, Animation: motionSilk})
+	// tabMotion lets a closing tab collapse while its neighbours glide.
+	tabMotion = ui.Animate(&ui.Transition{
+		Colors: true, Opacity: true, Pose: true, Position: true, Size: true,
+		Animation: motionSilk,
+	})
+	// pressMotion gives the send/stop circles a small tactile press.
+	pressMotion = ui.Animate(&ui.Transition{Pose: true, Colors: true, Animation: motionFast})
+	// Overlays share one short fade-and-rise entrance.
+	overlayMotion = ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: motionBase})
+	overlayEnter  = s.Enter(s.Opacity(0), s.Scale(0.985), s.Y(6))
+	overlayExit   = s.Exit(s.Opacity(0), s.Scale(0.985), s.Y(6))
 )
 
 // A theme is one wash of paper: its background, the cards on it, the ink of
